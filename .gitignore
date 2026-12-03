@@ -1,0 +1,75 @@
+
+# ==========================================
+# Visual Studio
+# ==========================================
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+
+# ==========================================
+# .NET / ASP.NET Core
+# ==========================================
+**/bin/
+**/obj/
+**/TestResults/
+*.log
+
+# User Secrets and local settings
+**/secrets.json
+
+# ==========================================
+# React / Node.js
+# ==========================================
+**/node_modules/
+**/dist/
+**/build/
+**/.vite/
+**/coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ==========================================
+# Hardhat / Solidity
+# ==========================================
+**/artifacts/
+**/cache/
+**/typechain-types/
+
+# ==========================================
+# Environment variables and secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# Docker
+# ==========================================
+docker-compose.override.yml
+
+# ==========================================
+# Operating system
+# ==========================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==========================================
+# IDEs
+# ==========================================
+.idea/
+.vscode/
+
+# Local database and temporary files
+*.db
+*.sqlite
+*.sqlite3
+
+# Temporary files
+*.tmp
+*.bak
+*.swp

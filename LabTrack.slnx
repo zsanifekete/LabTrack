@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/LabTrack.API/LabTrack.API.csproj" />
+    <Project Path="backend/LabTrack.Application/LabTrack.Application.csproj" />
+    <Project Path="backend/LabTrack.Domain/LabTrack.Domain.csproj" />
+    <Project Path="backend/LabTrack.Infrastructure/LabTrack.Infrastructure.csproj" />
+    <Project Path="backend/LabTrack.Tests/LabTrack.Tests.csproj" />
+  </Folder>
+</Solution>
