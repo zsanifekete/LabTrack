@@ -217,3 +217,70 @@ describe("SampleTracking - Sample Registration", function () {
   });
 
 });
+
+
+describe("SampleTracking - Sample Status Management", function () {
+  async function deployWithSample() {
+    const [admin, laborant] = await ethers.getSigners();
+
+    const contract = await ethers.deployContract("SampleTracking");
+
+    await contract.setUserRole(laborant.address, 2);
+    await contract.connect(laborant).registerSample();
+
+    return { contract, laborant };
+  }
+
+  it("Should allow Registered → Processing", async function () {
+    const { contract, laborant } = await deployWithSample();
+
+    await contract.connect(laborant).changeStatus(1, 1);
+
+    const sample = await contract.getSample(1);
+    expect(sample.status).to.equal(1n);
+  });
+
+  it("Should allow Processing → Stored", async function () {
+    const { contract, laborant } = await deployWithSample();
+
+    await contract.connect(laborant).changeStatus(1, 1);
+    await contract.connect(laborant).changeStatus(1, 2);
+
+    const sample = await contract.getSample(1);
+    expect(sample.status).to.equal(2n);
+  });
+
+  it("Should reject status change by another user", async function () {
+    const { contract } = await deployWithSample();
+    const [, , otherUser] = await ethers.getSigners();
+
+    await expect(
+      contract.connect(otherUser).changeStatus(1, 1)
+    ).to.be.revertedWithCustomError(contract, "NotSampleResponsible");
+  });
+
+  it("Should reject invalid status transition", async function () {
+    const { contract, laborant } = await deployWithSample();
+
+    await expect(
+      contract.connect(laborant).changeStatus(1, 2)
+    ).to.be.revertedWithCustomError(contract, "InvalidStatusTransition");
+  });
+
+  it("Should emit SampleStatusChanged event", async function () {
+    const { contract, laborant } = await deployWithSample();
+
+    await expect(
+      contract.connect(laborant).changeStatus(1, 1)
+    )
+      .to.emit(contract, "SampleStatusChanged")
+      .withArgs(
+        1n,
+        0n,
+        1n,
+        laborant.address,
+        (await ethers.provider.getBlock("latest"))!.timestamp + 1
+      );
+  });
+});
+

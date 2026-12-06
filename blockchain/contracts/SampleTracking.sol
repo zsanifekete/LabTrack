@@ -243,6 +243,68 @@ modifier onlyRole(Role requiredRole) {
         return samples[sampleId];
     }
 
+        // -------------------------
+    // Sample status management
+    // -------------------------
+
+    function changeStatus(
+        uint256 sampleId,
+        SampleStatus newStatus
+    ) external {
+
+        Sample storage sample = samples[sampleId];
+
+        if (!sample.exists) {
+            revert SampleNotFound();
+        }
+
+        if (sample.currentResponsible != msg.sender) {
+            revert NotSampleResponsible();
+        }
+
+        if (pendingTransfers[sampleId].exists) {
+            revert PendingTransferExists();
+        }
+
+        if (sample.status == SampleStatus.Closed) {
+            revert SampleAlreadyClosed();
+        }
+
+        if (sample.status == SampleStatus.Archived) {
+            revert SampleAlreadyArchived();
+        }
+
+        bool validTransition =
+            (sample.status == SampleStatus.Registered &&
+                newStatus == SampleStatus.Processing) ||
+
+            (sample.status == SampleStatus.Processing &&
+                newStatus == SampleStatus.Stored) ||
+
+            (sample.status == SampleStatus.Stored &&
+                newStatus == SampleStatus.Processing) ||
+
+            (sample.status == SampleStatus.Stored &&
+                newStatus == SampleStatus.Closed);
+
+        if (!validTransition) {
+            revert InvalidStatusTransition();
+        }
+
+        SampleStatus previousStatus = sample.status;
+
+        sample.status = newStatus;
+        sample.updatedAt = block.timestamp;
+
+        emit SampleStatusChanged(
+            sampleId,
+            previousStatus,
+            newStatus,
+            msg.sender,
+            block.timestamp
+        );
+    }
+
     // -------------------------
     // Custom errors
     // -------------------------
