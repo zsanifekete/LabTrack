@@ -141,12 +141,12 @@ contract SampleTracking {
         _;
     }
 
-modifier onlyRole(Role requiredRole) {
-    if (userRoles[msg.sender] != requiredRole) {
-        revert Unauthorized();
+    modifier onlyRole(Role requiredRole) {
+        if (userRoles[msg.sender] != requiredRole) {
+            revert Unauthorized();
+        }
+        _;
     }
-    _;
-}
 
     // -------------------------
     // Role management
@@ -159,16 +159,6 @@ modifier onlyRole(Role requiredRole) {
 
         if (user == address(0)) {
             revert InvalidAddress();
-        }
-
-        if (newRole == Role.None) {
-            // Role.None is allowed for revoking a role.
-        } else if (
-            newRole != Role.Admin &&
-            newRole != Role.Laborant &&
-            newRole != Role.Analyst
-        ) {
-            revert InvalidRole();
         }
 
         Role previousRole = userRoles[user];
@@ -204,12 +194,15 @@ modifier onlyRole(Role requiredRole) {
         return userRoles[user];
     }
 
-
     // -------------------------
     // Sample registration
     // -------------------------
 
-    function registerSample() external onlyRole(Role.Laborant) returns (uint256) {
+    function registerSample()
+        external
+        onlyRole(Role.Laborant)
+        returns (uint256)
+    {
         uint256 sampleId = nextSampleId++;
         uint256 timestamp = block.timestamp;
 
@@ -243,7 +236,7 @@ modifier onlyRole(Role requiredRole) {
         return samples[sampleId];
     }
 
-        // -------------------------
+    // -------------------------
     // Sample status management
     // -------------------------
 
@@ -282,10 +275,7 @@ modifier onlyRole(Role requiredRole) {
                 newStatus == SampleStatus.Stored) ||
 
             (sample.status == SampleStatus.Stored &&
-                newStatus == SampleStatus.Processing) ||
-
-            (sample.status == SampleStatus.Stored &&
-                newStatus == SampleStatus.Closed);
+                newStatus == SampleStatus.Processing);
 
         if (!validTransition) {
             revert InvalidStatusTransition();
@@ -301,6 +291,236 @@ modifier onlyRole(Role requiredRole) {
             previousStatus,
             newStatus,
             msg.sender,
+            block.timestamp
+        );
+    }
+
+    // -------------------------
+    // Sample closure
+    // -------------------------
+
+    function closeSample(
+        uint256 sampleId
+    ) external {
+
+        Sample storage sample = samples[sampleId];
+
+        if (!sample.exists) {
+            revert SampleNotFound();
+        }
+
+        if (sample.currentResponsible != msg.sender) {
+            revert NotSampleResponsible();
+        }
+
+        if (userRoles[msg.sender] != Role.Analyst) {
+            revert Unauthorized();
+        }
+
+        if (pendingTransfers[sampleId].exists) {
+            revert PendingTransferExists();
+        }
+
+        if (sample.status == SampleStatus.Closed) {
+            revert SampleAlreadyClosed();
+        }
+
+        if (sample.status == SampleStatus.Archived) {
+            revert SampleAlreadyArchived();
+        }
+
+        if (sample.status != SampleStatus.Stored) {
+            revert InvalidStatusTransition();
+        }
+
+        SampleStatus previousStatus = sample.status;
+
+        sample.status = SampleStatus.Closed;
+        sample.updatedAt = block.timestamp;
+
+        emit SampleStatusChanged(
+            sampleId,
+            previousStatus,
+            SampleStatus.Closed,
+            msg.sender,
+            block.timestamp
+        );
+
+        emit SampleClosed(
+            sampleId,
+            msg.sender,
+            block.timestamp
+        );
+    }
+
+
+    // -------------------------
+    // Sample archival
+    // -------------------------
+
+    function archiveSample(
+        uint256 sampleId
+    ) external onlyAdmin {
+
+        Sample storage sample = samples[sampleId];
+
+        if (!sample.exists) {
+            revert SampleNotFound();
+        }
+
+        if (sample.status == SampleStatus.Archived) {
+            revert SampleAlreadyArchived();
+        }
+
+        if (sample.status != SampleStatus.Closed) {
+            revert InvalidStatusTransition();
+        }
+
+        SampleStatus previousStatus = sample.status;
+
+        sample.status = SampleStatus.Archived;
+        sample.updatedAt = block.timestamp;
+
+        emit SampleStatusChanged(
+            sampleId,
+            previousStatus,
+            SampleStatus.Archived,
+            msg.sender,
+            block.timestamp
+        );
+
+        emit SampleArchived(
+            sampleId,
+            msg.sender,
+            block.timestamp
+        );
+    }
+
+
+    // -------------------------
+    // Sample transfer management
+    // -------------------------
+
+    function initiateTransfer(
+        uint256 sampleId,
+        address recipient
+    ) external {
+
+        Sample storage sample = samples[sampleId];
+
+        if (!sample.exists) {
+            revert SampleNotFound();
+        }
+
+        if (sample.currentResponsible != msg.sender) {
+            revert NotSampleResponsible();
+        }
+
+        if (pendingTransfers[sampleId].exists) {
+            revert PendingTransferExists();
+        }
+
+        if (sample.status == SampleStatus.Closed) {
+            revert SampleAlreadyClosed();
+        }
+
+        if (sample.status == SampleStatus.Archived) {
+            revert SampleAlreadyArchived();
+        }
+
+        if (recipient == address(0)) {
+            revert InvalidAddress();
+        }
+
+        if (recipient == msg.sender) {
+            revert InvalidTransferRecipient();
+        }
+
+        Role recipientRole = userRoles[recipient];
+
+        if (
+            recipientRole != Role.Laborant &&
+            recipientRole != Role.Analyst
+        ) {
+            revert InvalidTransferRecipient();
+        }
+
+        pendingTransfers[sampleId] = PendingTransfer({
+            from: msg.sender,
+            to: recipient,
+            exists: true
+        });
+
+        emit TransferInitiated(
+            sampleId,
+            msg.sender,
+            recipient,
+            block.timestamp
+        );
+    }
+
+    function acceptTransfer(
+        uint256 sampleId
+    ) external {
+
+        Sample storage sample = samples[sampleId];
+
+        if (!sample.exists) {
+            revert SampleNotFound();
+        }
+
+        PendingTransfer storage transfer = pendingTransfers[sampleId];
+
+        if (!transfer.exists) {
+            revert NoPendingTransfer();
+        }
+
+        if (transfer.to != msg.sender) {
+            revert NotTransferRecipient();
+        }
+
+        address previousResponsible = transfer.from;
+
+        sample.currentResponsible = msg.sender;
+        sample.updatedAt = block.timestamp;
+
+        delete pendingTransfers[sampleId];
+
+        emit TransferAccepted(
+            sampleId,
+            previousResponsible,
+            msg.sender,
+            block.timestamp
+        );
+    }
+
+    function rejectTransfer(
+        uint256 sampleId
+    ) external {
+
+        if (!samples[sampleId].exists) {
+            revert SampleNotFound();
+        }
+
+        PendingTransfer storage transfer = pendingTransfers[sampleId];
+
+        if (!transfer.exists) {
+            revert NoPendingTransfer();
+        }
+
+        if (transfer.to != msg.sender) {
+            revert NotTransferRecipient();
+        }
+
+        address previousResponsible = transfer.from;
+        address rejectedRecipient = transfer.to;
+
+        delete pendingTransfers[sampleId];
+
+        emit TransferRejected(
+            sampleId,
+            previousResponsible,
+            rejectedRecipient,
             block.timestamp
         );
     }
@@ -322,5 +542,4 @@ modifier onlyRole(Role requiredRole) {
     error LastAdmin();
     error SampleAlreadyClosed();
     error SampleAlreadyArchived();
-
 }
