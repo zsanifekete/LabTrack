@@ -8,7 +8,8 @@ import userProfileService from '../services/userProfileService'
 
 import {
   connectWallet,
-  getSampleTrackingContract,
+  getSampleDeployment,
+  getSampleTrackingContractForSample,
 } from '../services/blockchain/contract'
 
 import type { Sample } from '../types/sample'
@@ -290,14 +291,21 @@ function TransfersPage() {
     setSuccess(null)
 
     try {
-      const { signer, address } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const { signer, address, provider } = await connectWallet()
+      const network = await provider.getNetwork()
 
       setWalletAddress(address)
 
       const results = await Promise.all(
         samples.map(async (sample) => {
           try {
+            const deployment = getSampleDeployment(sample)
+            if (deployment.chainId !== network.chainId) {
+              return null
+            }
+
+            const contract =
+              await getSampleTrackingContractForSample(signer, sample)
             const sampleId = BigInt(sample.blockchainSampleId)
 
             const [blockchainSample, pending] = await Promise.all([
@@ -318,7 +326,7 @@ function TransfersPage() {
               : null
 
             return {
-              id: sample.blockchainSampleId,
+              id: sample.id,
               info: {
                 status: Number(
                   blockchainSample.status,
@@ -368,7 +376,7 @@ function TransfersPage() {
   // Átadás kezdeményezése.
   const handleInitiateTransfer = async (sample: Sample) => {
     const recipientAddress = recipients[
-      sample.blockchainSampleId
+      sample.id
     ]?.trim()
 
     setError(null)
@@ -385,10 +393,12 @@ function TransfersPage() {
     }
 
     try {
-      setProcessingSampleId(sample.blockchainSampleId)
+      setProcessingSampleId(sample.id)
 
-      const { signer, address } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const deployment = getSampleDeployment(sample)
+      const { signer, address } = await connectWallet(deployment.chainId)
+      const contract =
+        await getSampleTrackingContractForSample(signer, sample)
 
       const sampleId = BigInt(sample.blockchainSampleId)
 
@@ -454,7 +464,7 @@ function TransfersPage() {
 
       setRecipients((previous) => ({
         ...previous,
-        [sample.blockchainSampleId]: '',
+        [sample.id]: '',
       }))
 
       setSuccess(
@@ -488,10 +498,12 @@ function TransfersPage() {
     setSuccess(null)
 
     try {
-      setProcessingSampleId(sample.blockchainSampleId)
+      setProcessingSampleId(sample.id)
 
-      const { signer, address } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const deployment = getSampleDeployment(sample)
+      const { signer, address } = await connectWallet(deployment.chainId)
+      const contract =
+        await getSampleTrackingContractForSample(signer, sample)
 
       const sampleId = BigInt(sample.blockchainSampleId)
       const pending = await contract.getPendingTransfer(sampleId)
@@ -544,10 +556,12 @@ function TransfersPage() {
     setSuccess(null)
 
     try {
-      setProcessingSampleId(sample.blockchainSampleId)
+      setProcessingSampleId(sample.id)
 
-      const { signer, address } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const deployment = getSampleDeployment(sample)
+      const { signer, address } = await connectWallet(deployment.chainId)
+      const contract =
+        await getSampleTrackingContractForSample(signer, sample)
 
       const sampleId = BigInt(sample.blockchainSampleId)
       const pending = await contract.getPendingTransfer(sampleId)
@@ -612,11 +626,11 @@ function TransfersPage() {
 
   const pendingTransfers = samples.filter(
     (sample) =>
-      blockchainData[sample.blockchainSampleId]?.pendingTransfer,
+      blockchainData[sample.id]?.pendingTransfer,
   )
 
   const availableSamples = samples.filter((sample) => {
-    const info = blockchainData[sample.blockchainSampleId]
+    const info = blockchainData[sample.id]
 
     return (
       info &&
@@ -823,7 +837,7 @@ function TransfersPage() {
                   <tbody>
                     {pendingTransfers.map((sample) => {
                       const pending =
-                        blockchainData[sample.blockchainSampleId]
+                        blockchainData[sample.id]
                           .pendingTransfer!
 
                       const isRecipient =
@@ -831,7 +845,7 @@ function TransfersPage() {
                         pending.to.toLowerCase()
 
                       const isRowBusy =
-                        processingSampleId === sample.blockchainSampleId
+                        processingSampleId === sample.id
                       const isAnyRowBusy = processingSampleId !== null
 
                       return (
@@ -853,6 +867,20 @@ function TransfersPage() {
                             >
                               #{sample.blockchainSampleId}
                             </code>
+                            <div
+                              title={sample.blockchainContractAddress ?? undefined}
+                              style={{
+                                marginTop: '3px',
+                                color: '#64748b',
+                                fontSize: '0.72rem',
+                              }}
+                            >
+                              {sample.blockchainDeploymentId &&
+                              sample.blockchainChainId &&
+                              sample.blockchainContractAddress
+                                ? `Deploy ${sample.blockchainDeploymentId.slice(2, 8)} · Lánc ${sample.blockchainChainId} · ${sample.blockchainContractAddress.slice(0, 8)}…${sample.blockchainContractAddress.slice(-4)}`
+                                : 'Telepítés nincs rögzítve'}
+                            </div>
                           </td>
 
                           <td title={pending.from}>
@@ -968,14 +996,14 @@ function TransfersPage() {
                   <tbody>
                     {availableSamples.map((sample) => {
                       const info =
-                        blockchainData[sample.blockchainSampleId]
+                        blockchainData[sample.id]
 
                       const isResponsible =
                         walletAddress?.toLowerCase() ===
                         info.currentResponsible.toLowerCase()
 
                       const isRowBusy =
-                        processingSampleId === sample.blockchainSampleId
+                        processingSampleId === sample.id
                       const isAnyRowBusy = processingSampleId !== null
 
                       return (
@@ -997,6 +1025,20 @@ function TransfersPage() {
                             >
                               #{sample.blockchainSampleId}
                             </code>
+                            <div
+                              title={sample.blockchainContractAddress ?? undefined}
+                              style={{
+                                marginTop: '3px',
+                                color: '#64748b',
+                                fontSize: '0.72rem',
+                              }}
+                            >
+                              {sample.blockchainDeploymentId &&
+                              sample.blockchainChainId &&
+                              sample.blockchainContractAddress
+                                ? `Deploy ${sample.blockchainDeploymentId.slice(2, 8)} · Lánc ${sample.blockchainChainId} · ${sample.blockchainContractAddress.slice(0, 8)}…${sample.blockchainContractAddress.slice(-4)}`
+                                : 'Telepítés nincs rögzítve'}
+                            </div>
                           </td>
 
                           <td>
@@ -1011,11 +1053,11 @@ function TransfersPage() {
                             <input
                               type="text"
                               value={
-                                recipients[sample.blockchainSampleId] ?? ''
+                                recipients[sample.id] ?? ''
                               }
                               onChange={(event) =>
                                 handleRecipientChange(
-                                  sample.blockchainSampleId,
+                                  sample.id,
                                   event.target.value,
                                 )
                               }

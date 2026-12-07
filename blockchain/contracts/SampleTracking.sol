@@ -47,6 +47,7 @@ contract SampleTracking {
     // State variables
     // -------------------------
 
+    bytes32 public immutable deploymentId;
     address public admin;
     uint256 private nextSampleId = 1;
 
@@ -118,7 +119,12 @@ contract SampleTracking {
     // Constructor
     // -------------------------
 
-    constructor() {
+    constructor(bytes32 deploymentId_) {
+        if (deploymentId_ == bytes32(0)) {
+            revert InvalidDeploymentId();
+        }
+
+        deploymentId = deploymentId_;
         admin = msg.sender;
         userRoles[msg.sender] = Role.Admin;
         adminCount = 1;
@@ -569,4 +575,5 @@ contract SampleTracking {
     error LastAdmin();
     error SampleAlreadyClosed();
     error SampleAlreadyArchived();
+    error InvalidDeploymentId();
 }

@@ -1,4 +1,5 @@
 ﻿
+using System.Text.Json;
 using LabTrack.API.Middleware;
 using LabTrack.Application.Common.Exceptions;
 using Microsoft.AspNetCore.Http;
@@ -40,8 +41,10 @@ public class ExceptionHandlingMiddlewareTests
         using var reader = new StreamReader(context.Response.Body);
         var responseBody = await reader.ReadToEndAsync();
 
-        Assert.Contains("Duplicate blockchain sample ID", responseBody);
-        Assert.Contains("100", responseBody);
+        using var document = JsonDocument.Parse(responseBody);
+        Assert.Equal(
+            "A sample with blockchain ID '100' already exists.",
+            document.RootElement.GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -72,7 +75,10 @@ public class ExceptionHandlingMiddlewareTests
         using var reader = new StreamReader(context.Response.Body);
         var responseBody = await reader.ReadToEndAsync();
 
-        Assert.Contains("An unexpected server error occurred.", responseBody);
+        Assert.Contains(
+            "An unexpected server error occurred.",
+            responseBody);
+
         Assert.DoesNotContain("Internal test error", responseBody);
     }
 }

@@ -28,6 +28,18 @@ namespace LabTrack.Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BlockchainChainId")
+                        .HasMaxLength(78)
+                        .HasColumnType("character varying(78)");
+
+                    b.Property<string>("BlockchainContractAddress")
+                        .HasMaxLength(42)
+                        .HasColumnType("character varying(42)");
+
+                    b.Property<string>("BlockchainDeploymentId")
+                        .HasMaxLength(66)
+                        .HasColumnType("character varying(66)");
+
                     b.Property<string>("BlockchainSampleId")
                         .IsRequired()
                         .HasMaxLength(78)
@@ -52,8 +64,9 @@ namespace LabTrack.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BlockchainSampleId")
-                        .IsUnique();
+                    b.HasIndex("BlockchainDeploymentId", "BlockchainSampleId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Samples_BlockchainDeploymentIdentity");
 
                     b.ToTable("Samples", (string)null);
                 });

@@ -1,7 +1,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import sampleService from '../services/api/sampleService'
-import { getReadOnlySampleTrackingContract } from '../services/blockchain/contract'
+import {
+  getConfiguredChainId,
+  getReadOnlySampleTrackingContractForSample,
+} from '../services/blockchain/contract'
 import type { Sample } from '../types/sample'
 
 type BlockchainSampleInfo = {
@@ -70,11 +73,23 @@ function DashboardPage() {
           return
         }
 
-        const contract = getReadOnlySampleTrackingContract()
+        const configuredChainId = getConfiguredChainId()
 
         const blockchainResults = await Promise.all(
-            apiSamples.map(async (sample: Sample): Promise<DashboardSample> => {
+          apiSamples.map(async (sample: Sample): Promise<DashboardSample> => {
             try {
+              if (
+                !sample.blockchainDeploymentId ||
+                !sample.blockchainChainId ||
+                !sample.blockchainContractAddress ||
+                BigInt(sample.blockchainChainId) !== configuredChainId
+              ) {
+                throw new Error('Blockchain deployment is unavailable.')
+              }
+
+              const contract =
+                await getReadOnlySampleTrackingContractForSample(sample)
+
               const blockchainSample = await contract.getSample(
                 BigInt(sample.blockchainSampleId)
               ) as BlockchainSampleInfo
@@ -346,7 +361,23 @@ function DashboardPage() {
                       {sample.name}
                     </td>
 
-                    <td>#{sample.blockchainSampleId}</td>
+                    <td>
+                      <div>#{sample.blockchainSampleId}</div>
+                      <div
+                        title={sample.blockchainContractAddress ?? undefined}
+                        style={{
+                          marginTop: '3px',
+                          color: '#64748b',
+                          fontSize: '0.72rem',
+                        }}
+                      >
+                        {sample.blockchainDeploymentId &&
+                        sample.blockchainChainId &&
+                        sample.blockchainContractAddress
+                          ? `Deploy ${sample.blockchainDeploymentId.slice(2, 8)} · Lánc ${sample.blockchainChainId} · ${sample.blockchainContractAddress.slice(0, 8)}…${sample.blockchainContractAddress.slice(-4)}`
+                          : 'Telepítés nincs rögzítve'}
+                      </div>
+                    </td>
 
                     <td>
                       {sample.blockchainAvailable &&

@@ -37,6 +37,10 @@ public static class DependencyInjection
             WalletChallengeService>();
 
         services.AddScoped<
+            IWalletAuthenticationService,
+            WalletAuthenticationService>();
+            
+        services.AddScoped<
             IWalletSignatureVerifier,
             WalletSignatureVerifier>();
 

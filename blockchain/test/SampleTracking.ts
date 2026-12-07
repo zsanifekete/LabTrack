@@ -3,6 +3,7 @@ import { expect } from "chai";
 import { network } from "hardhat";
 
 const { ethers } = await network.create();
+const TEST_DEPLOYMENT_ID = ethers.id("sampletracking-test-deployment");
 
 // =====================================================
 // Role Management Tests
@@ -11,7 +12,7 @@ const { ethers } = await network.create();
 describe("SampleTracking - Role Management", function () {
 
   async function deploySampleTracking() {
-    return await ethers.deployContract("SampleTracking");
+    return await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
   }
 
   it("Should assign Admin role to the deployer", async function () {
@@ -21,6 +22,15 @@ describe("SampleTracking - Role Management", function () {
     expect(await contract.getUserRole(admin.address)).to.equal(1n);
     expect(await contract.adminCount()).to.equal(1n);
     expect(await contract.admin()).to.equal(admin.address);
+    expect(await contract.deploymentId()).to.equal(TEST_DEPLOYMENT_ID);
+  });
+
+  it("Should reject a zero deployment ID", async function () {
+    const SampleTracking = await ethers.getContractFactory("SampleTracking");
+
+    await expect(
+      SampleTracking.deploy(ethers.ZeroHash)
+    ).to.be.revertedWithCustomError(SampleTracking, "InvalidDeploymentId");
   });
 
   it("Should allow Admin to assign Laborant role", async function () {
@@ -109,7 +119,7 @@ describe("SampleTracking - Role Management", function () {
 describe("SampleTracking - Sample Registration", function () {
 
   async function deploySampleTracking() {
-    return await ethers.deployContract("SampleTracking");
+    return await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
   }
 
   it("Should allow Laborant to register a sample", async function () {
@@ -223,7 +233,7 @@ describe("SampleTracking - Sample Status Management", function () {
   async function deployWithSample() {
     const [admin, laborant] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.connect(laborant).registerSample();
@@ -290,7 +300,7 @@ describe("SampleTracking - Transfer Initiation", function () {
     const [admin, laborant, analyst, otherUser] =
       await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.setUserRole(analyst.address, 3);
@@ -381,7 +391,7 @@ describe("SampleTracking - Transfer Acceptance", function () {
   async function deployWithPendingTransfer() {
     const [, laborant, analyst, otherUser] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.setUserRole(analyst.address, 3);
@@ -421,7 +431,7 @@ describe("SampleTracking - Transfer Acceptance", function () {
 
   it("Should reject acceptance without pending transfer", async function () {
     const [, , analyst] = await ethers.getSigners();
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await expect(
       contract.connect(analyst).acceptTransfer(1)
@@ -431,7 +441,7 @@ describe("SampleTracking - Transfer Acceptance", function () {
   it("Should reject acceptance when no transfer is pending", async function () {
     const [, laborant, analyst] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.setUserRole(analyst.address, 3);
@@ -469,7 +479,7 @@ describe("SampleTracking - Transfer Rejection", function () {
   async function deployWithPendingTransfer() {
     const [, laborant, analyst, otherUser] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.setUserRole(analyst.address, 3);
@@ -518,7 +528,7 @@ describe("SampleTracking - Transfer Rejection", function () {
   it("Should reject rejection when no transfer is pending", async function () {
     const [, laborant] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.connect(laborant).registerSample();
@@ -531,7 +541,7 @@ describe("SampleTracking - Transfer Rejection", function () {
   it("Should reject rejection for non-existing sample", async function () {
     const [, , analyst] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await expect(
       contract.connect(analyst).rejectTransfer(999)
@@ -559,7 +569,7 @@ describe("SampleTracking - Sample Closure", function () {
   async function deployWithStoredSample() {
     const [, laborant, analyst, otherUser] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.setUserRole(analyst.address, 3);
@@ -603,7 +613,7 @@ describe("SampleTracking - Sample Closure", function () {
   it("Should reject closure by a Laborant", async function () {
     const [, laborant] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.connect(laborant).registerSample();
@@ -628,7 +638,7 @@ describe("SampleTracking - Sample Closure", function () {
   it("Should reject closure before Stored status", async function () {
     const [, laborant, analyst] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.setUserRole(analyst.address, 3);
@@ -645,7 +655,7 @@ describe("SampleTracking - Sample Closure", function () {
   it("Should reject closure for non-existing sample", async function () {
     const [, , analyst] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await expect(
       contract.connect(analyst).closeSample(999)
@@ -694,7 +704,7 @@ describe("SampleTracking - Sample Archival", function () {
     const [admin, laborant, analyst, otherUser] =
       await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.setUserRole(analyst.address, 3);
@@ -746,7 +756,7 @@ describe("SampleTracking - Sample Archival", function () {
   it("Should reject archival of a non-closed sample", async function () {
     const [, laborant] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await contract.setUserRole(laborant.address, 2);
     await contract.connect(laborant).registerSample();
@@ -759,7 +769,7 @@ describe("SampleTracking - Sample Archival", function () {
   it("Should reject archival of a non-existing sample", async function () {
     const [admin] = await ethers.getSigners();
 
-    const contract = await ethers.deployContract("SampleTracking");
+    const contract = await ethers.deployContract("SampleTracking", [TEST_DEPLOYMENT_ID]);
 
     await expect(
       contract.connect(admin).archiveSample(999)

@@ -8,6 +8,12 @@ public class Sample
     // A smart contract által kiosztott egyedi azonosító.
     public string BlockchainSampleId { get; private set; } = null!;
 
+    public string? BlockchainDeploymentId { get; private set; }
+
+    public string? BlockchainChainId { get; private set; }
+
+    public string? BlockchainContractAddress { get; private set; }
+
     public string Name { get; private set; } = null!;
 
     public string? Description { get; private set; }
@@ -40,12 +46,24 @@ public class Sample
 
     public Sample(
         string blockchainSampleId,
+        string blockchainDeploymentId,
+        string blockchainChainId,
+        string blockchainContractAddress,
         string name,
         string sampleType,
         string? description = null)
     {
         if (string.IsNullOrWhiteSpace(blockchainSampleId))
             throw new ArgumentException("Blockchain sample ID is required.");
+
+        if (string.IsNullOrWhiteSpace(blockchainDeploymentId))
+            throw new ArgumentException("Blockchain deployment ID is required.");
+
+        if (string.IsNullOrWhiteSpace(blockchainChainId))
+            throw new ArgumentException("Blockchain chain ID is required.");
+
+        if (string.IsNullOrWhiteSpace(blockchainContractAddress))
+            throw new ArgumentException("Blockchain contract address is required.");
 
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Sample name is required.");
@@ -55,6 +73,9 @@ public class Sample
 
         Id = Guid.NewGuid();
         BlockchainSampleId = blockchainSampleId;
+        BlockchainDeploymentId = blockchainDeploymentId;
+        BlockchainChainId = blockchainChainId;
+        BlockchainContractAddress = blockchainContractAddress;
         Name = name;
         SampleType = sampleType;
         Description = description;

@@ -1,6 +1,9 @@
 export interface Sample {
   id: string
   blockchainSampleId: string
+  blockchainDeploymentId: string | null
+  blockchainChainId: string | null
+  blockchainContractAddress: string | null
   name: string
   description: string | null
   sampleType: string
@@ -9,6 +12,9 @@ export interface Sample {
 
 export interface CreateSampleRequest {
   blockchainSampleId: string
+  blockchainDeploymentId: string
+  blockchainChainId: string
+  blockchainContractAddress: string
   name: string
   description?: string | null
   sampleType: string

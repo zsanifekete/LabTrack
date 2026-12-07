@@ -40,6 +40,9 @@ public class SampleServiceTests
             var request = new CreateSampleRequest
             {
                 BlockchainSampleId = "1",
+                BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
                 Name = "Test sample",
                 SampleType = "Blood",
                 Description = "Test description"
@@ -78,6 +81,9 @@ public class SampleServiceTests
             await service.CreateAsync(new CreateSampleRequest
             {
                 BlockchainSampleId = "1",
+                BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
                 Name = "First sample",
                 SampleType = "Blood"
             });
@@ -85,6 +91,9 @@ public class SampleServiceTests
             await service.CreateAsync(new CreateSampleRequest
             {
                 BlockchainSampleId = "2",
+                BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
                 Name = "Second sample",
                 SampleType = "Urine"
             });
@@ -116,6 +125,9 @@ public class SampleServiceTests
                 new CreateSampleRequest
                 {
                     BlockchainSampleId = "1",
+                    BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                    BlockchainChainId = "31337",
+                    BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
                     Name = "Test sample",
                     SampleType = "Blood"
                 });
@@ -172,6 +184,9 @@ public class SampleServiceTests
                 new CreateSampleRequest
                 {
                     BlockchainSampleId = "1",
+                    BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                    BlockchainChainId = "31337",
+                    BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
                     Name = "Old name",
                     SampleType = "Blood"
                 });
@@ -246,6 +261,9 @@ public class SampleServiceTests
             var firstRequest = new CreateSampleRequest
             {
                 BlockchainSampleId = "1",
+                BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
                 Name = "First sample",
                 SampleType = "Blood"
             };
@@ -253,6 +271,9 @@ public class SampleServiceTests
             var duplicateRequest = new CreateSampleRequest
             {
                 BlockchainSampleId = "1",
+                BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
                 Name = "Second sample",
                 SampleType = "Urine"
             };
@@ -268,6 +289,77 @@ public class SampleServiceTests
 
             var samples = await context.Samples.ToListAsync();
             Assert.Single(samples);
+        }
+        finally
+        {
+            await context.DisposeAsync();
+            await connection.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithSameDeploymentAndData_IsIdempotent()
+    {
+        var (connection, context) = await CreateDatabaseAsync();
+
+        try
+        {
+            var service = new SampleService(context);
+            var request = new CreateSampleRequest
+            {
+                BlockchainSampleId = "3",
+                BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
+                Name = "Registered sample",
+                SampleType = "Blood",
+                Description = "Details"
+            };
+
+            var first = await service.CreateAsync(request);
+            var retry = await service.CreateAsync(request);
+
+            Assert.Equal(first.Id, retry.Id);
+            Assert.Single(await context.Samples.ToListAsync());
+        }
+        finally
+        {
+            await context.DisposeAsync();
+            await connection.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithSameIdFromDifferentDeployments_SavesBothSamples()
+    {
+        var (connection, context) = await CreateDatabaseAsync();
+
+        try
+        {
+            var service = new SampleService(context);
+
+            var first = await service.CreateAsync(new CreateSampleRequest
+            {
+                BlockchainSampleId = "3",
+                BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
+                Name = "First deployment sample",
+                SampleType = "Blood"
+            });
+
+            var second = await service.CreateAsync(new CreateSampleRequest
+            {
+                BlockchainSampleId = "3",
+                BlockchainDeploymentId = "0x2222222222222222222222222222222222222222222222222222222222222222",
+                BlockchainChainId = "31337",
+                BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
+                Name = "Second deployment sample",
+                SampleType = "Urine"
+            });
+
+            Assert.NotEqual(first.Id, second.Id);
+            Assert.Equal(2, await context.Samples.CountAsync());
         }
         finally
         {

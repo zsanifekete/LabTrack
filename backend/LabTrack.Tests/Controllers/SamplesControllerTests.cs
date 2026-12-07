@@ -120,6 +120,9 @@ public class SamplesControllerTests
         var request = new CreateSampleRequest
         {
             BlockchainSampleId = "1",
+            BlockchainDeploymentId = "0x1111111111111111111111111111111111111111111111111111111111111111",
+            BlockchainChainId = "31337",
+            BlockchainContractAddress = "0x0000000000000000000000000000000000000001",
             Name = "Test sample",
             SampleType = "Blood"
         };

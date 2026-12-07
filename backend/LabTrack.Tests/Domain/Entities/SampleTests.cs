@@ -11,6 +11,9 @@ public class SampleTests
         // Arrange
         var sample = new Sample(
             "1",
+            "0x1111111111111111111111111111111111111111111111111111111111111111",
+            "31337",
+            "0x0000000000000000000000000000000000000001",
             "Test sample",
             "Blood",
             "Test description");
@@ -18,6 +21,13 @@ public class SampleTests
         // Assert
         Assert.NotEqual(Guid.Empty, sample.Id);
         Assert.Equal("1", sample.BlockchainSampleId);
+        Assert.Equal(
+            "0x1111111111111111111111111111111111111111111111111111111111111111",
+            sample.BlockchainDeploymentId);
+        Assert.Equal("31337", sample.BlockchainChainId);
+        Assert.Equal(
+            "0x0000000000000000000000000000000000000001",
+            sample.BlockchainContractAddress);
         Assert.Equal("Test sample", sample.Name);
         Assert.Equal("Blood", sample.SampleType);
         Assert.Equal("Test description", sample.Description);
@@ -34,7 +44,13 @@ public class SampleTests
         string sampleType)
     {
         Assert.Throws<ArgumentException>(() =>
-            new Sample(blockchainSampleId, name, sampleType));
+            new Sample(
+                blockchainSampleId,
+                "0x1111111111111111111111111111111111111111111111111111111111111111",
+                "31337",
+                "0x0000000000000000000000000000000000000001",
+                name,
+                sampleType));
     }
 
     [Fact]
@@ -43,6 +59,9 @@ public class SampleTests
         // Arrange
         var sample = new Sample(
             "1",
+            "0x1111111111111111111111111111111111111111111111111111111111111111",
+            "31337",
+            "0x0000000000000000000000000000000000000001",
             "Old name",
             "Blood",
             "Old description");
@@ -70,7 +89,13 @@ public class SampleTests
         string sampleType)
     {
         // Arrange
-        var sample = new Sample("1", "Original name", "Blood");
+        var sample = new Sample(
+            "1",
+            "0x1111111111111111111111111111111111111111111111111111111111111111",
+            "31337",
+            "0x0000000000000000000000000000000000000001",
+            "Original name",
+            "Blood");
 
         // Act & Assert
         Assert.Throws<ArgumentException>(() =>

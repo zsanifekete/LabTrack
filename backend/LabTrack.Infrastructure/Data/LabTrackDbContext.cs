@@ -26,7 +26,21 @@ public class LabTrackDbContext(
                 .IsRequired()
                 .HasMaxLength(78);
 
-            entity.HasIndex(sample => sample.BlockchainSampleId)
+            entity.Property(sample => sample.BlockchainDeploymentId)
+                .HasMaxLength(66);
+
+            entity.Property(sample => sample.BlockchainChainId)
+                .HasMaxLength(78);
+
+            entity.Property(sample => sample.BlockchainContractAddress)
+                .HasMaxLength(42);
+
+            entity.HasIndex(sample => new
+                {
+                    sample.BlockchainDeploymentId,
+                    sample.BlockchainSampleId
+                })
+                .HasDatabaseName("IX_Samples_BlockchainDeploymentIdentity")
                 .IsUnique();
 
             entity.Property(sample => sample.Name)

@@ -1,16 +1,22 @@
 ﻿
+using System.Globalization;
+using System.Numerics;
+
 using LabTrack.Application.Samples;
 using LabTrack.Application.Samples.DTOs;
+using LabTrack.Application.Common.Exceptions;
 using LabTrack.Domain.Entities;
 using LabTrack.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using LabTrack.Application.Common.Exceptions;
-using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace LabTrack.Infrastructure.Services;
 
 public class SampleService(LabTrackDbContext context) : ISampleService
 {
+    private const string DeploymentIdentityIndexName =
+        "IX_Samples_BlockchainDeploymentIdentity";
+
     public async Task<IReadOnlyList<SampleDto>> GetAllAsync(
         CancellationToken cancellationToken = default)
     {
@@ -21,6 +27,9 @@ public class SampleService(LabTrackDbContext context) : ISampleService
             {
                 Id = sample.Id,
                 BlockchainSampleId = sample.BlockchainSampleId,
+                BlockchainDeploymentId = sample.BlockchainDeploymentId,
+                BlockchainChainId = sample.BlockchainChainId,
+                BlockchainContractAddress = sample.BlockchainContractAddress,
                 Name = sample.Name,
                 Description = sample.Description,
                 SampleType = sample.SampleType,
@@ -40,6 +49,9 @@ public class SampleService(LabTrackDbContext context) : ISampleService
             {
                 Id = sample.Id,
                 BlockchainSampleId = sample.BlockchainSampleId,
+                BlockchainDeploymentId = sample.BlockchainDeploymentId,
+                BlockchainChainId = sample.BlockchainChainId,
+                BlockchainContractAddress = sample.BlockchainContractAddress,
                 Name = sample.Name,
                 Description = sample.Description,
                 SampleType = sample.SampleType,
@@ -52,19 +64,61 @@ public class SampleService(LabTrackDbContext context) : ISampleService
         CreateSampleRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (!BigInteger.TryParse(
+                request.BlockchainChainId,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var parsedChainId))
+        {
+            throw new ArgumentException("Blockchain chain ID must contain only digits.");
+        }
+
+        var blockchainChainId =
+            parsedChainId.ToString(CultureInfo.InvariantCulture);
+        var blockchainDeploymentId =
+            request.BlockchainDeploymentId.ToLowerInvariant();
+        var blockchainContractAddress =
+            request.BlockchainContractAddress.ToLowerInvariant();
+
         var existingSample = await context.Samples
-            .AnyAsync(
-                sample => sample.BlockchainSampleId == request.BlockchainSampleId,
+            .FirstOrDefaultAsync(
+                sample =>
+                    sample.BlockchainDeploymentId == blockchainDeploymentId &&
+                    sample.BlockchainSampleId == request.BlockchainSampleId,
                 cancellationToken);
 
-        if (existingSample)
+        if (existingSample is not null)
         {
+            if (
+                existingSample.Name == request.Name &&
+                existingSample.Description == request.Description &&
+                existingSample.SampleType == request.SampleType)
+            {
+                return new SampleDto
+                {
+                    Id = existingSample.Id,
+                    BlockchainSampleId = existingSample.BlockchainSampleId,
+                    BlockchainDeploymentId =
+                        existingSample.BlockchainDeploymentId,
+                    BlockchainChainId = existingSample.BlockchainChainId,
+                    BlockchainContractAddress =
+                        existingSample.BlockchainContractAddress,
+                    Name = existingSample.Name,
+                    Description = existingSample.Description,
+                    SampleType = existingSample.SampleType,
+                    CreatedAtUtc = existingSample.CreatedAtUtc
+                };
+            }
+
             throw new DuplicateBlockchainSampleIdException(
                 request.BlockchainSampleId);
         }
 
         var sample = new Sample(
             request.BlockchainSampleId,
+            blockchainDeploymentId,
+            blockchainChainId,
+            blockchainContractAddress,
             request.Name,
             request.SampleType,
             request.Description);
@@ -75,7 +129,12 @@ public class SampleService(LabTrackDbContext context) : ISampleService
         {
             await context.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: DeploymentIdentityIndexName
+            })
         {
             throw new DuplicateBlockchainSampleIdException(
                 request.BlockchainSampleId);
@@ -85,6 +144,9 @@ public class SampleService(LabTrackDbContext context) : ISampleService
         {
             Id = sample.Id,
             BlockchainSampleId = sample.BlockchainSampleId,
+            BlockchainDeploymentId = sample.BlockchainDeploymentId,
+            BlockchainChainId = sample.BlockchainChainId,
+            BlockchainContractAddress = sample.BlockchainContractAddress,
             Name = sample.Name,
             Description = sample.Description,
             SampleType = sample.SampleType,

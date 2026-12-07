@@ -1,7 +1,11 @@
 ﻿[
     {
         "inputs":  [
-
+                       {
+                           "internalType":  "bytes32",
+                           "name":  "deploymentId_",
+                           "type":  "bytes32"
+                       }
                    ],
         "stateMutability":  "nonpayable",
         "type":  "constructor"
@@ -11,6 +15,13 @@
 
                    ],
         "name":  "InvalidAddress",
+        "type":  "error"
+    },
+    {
+        "inputs":  [
+
+                   ],
+        "name":  "InvalidDeploymentId",
         "type":  "error"
     },
     {
@@ -391,6 +402,21 @@
 
                     ],
         "stateMutability":  "nonpayable",
+        "type":  "function"
+    },
+    {
+        "inputs":  [
+
+                   ],
+        "name":  "deploymentId",
+        "outputs":  [
+                        {
+                            "internalType":  "bytes32",
+                            "name":  "",
+                            "type":  "bytes32"
+                        }
+                    ],
+        "stateMutability":  "view",
         "type":  "function"
     },
     {

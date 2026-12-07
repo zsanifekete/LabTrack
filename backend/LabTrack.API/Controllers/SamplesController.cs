@@ -53,7 +53,7 @@ public class SamplesController(ISampleService sampleService) : ControllerBase
     /// <returns>A létrehozott minta adatai.</returns>
     /// <response code="201">A minta sikeresen létrejött.</response>
     /// <response code="400">A megadott adatok érvénytelenek.</response>
-    /// <response code="409">A blockchain-azonosító már létezik.</response>
+    /// <response code="409">A blockchain-azonosító már létezik ezen a szerződéstelepítésen.</response>
     [HttpPost]
     [ProducesResponseType(typeof(SampleDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

@@ -8,7 +8,9 @@ import userProfileService from '../services/userProfileService'
 
 import {
   connectWallet,
+  getSampleDeployment,
   getSampleTrackingContract,
+  getSampleTrackingContractForSample,
 } from '../services/blockchain/contract'
 
 import type {
@@ -23,6 +25,11 @@ type BlockchainSampleStatus = 0 | 1 | 2 | 3 | 4
 interface BlockchainSampleInfo {
   status: BlockchainSampleStatus
   currentResponsible: string
+}
+
+interface PendingBlockchainRegistration {
+  request: CreateSampleRequest
+  transactionHash: string
 }
 
 const STATUS_LABELS: Record<BlockchainSampleStatus, string> = {
@@ -197,6 +204,8 @@ function SamplesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [pendingBlockchainRegistration, setPendingBlockchainRegistration] =
+    useState<PendingBlockchainRegistration | null>(null)
 
   const [blockchainStatuses, setBlockchainStatuses] = useState<
     Record<string, BlockchainSampleInfo>
@@ -207,7 +216,13 @@ function SamplesPage() {
   const [blockchainSuccess, setBlockchainSuccess] = useState<string | null>(null)
 
   const [formData, setFormData] = useState<
-    Omit<CreateSampleRequest, 'blockchainSampleId'>
+    Omit<
+      CreateSampleRequest,
+      | 'blockchainSampleId'
+      | 'blockchainDeploymentId'
+      | 'blockchainChainId'
+      | 'blockchainContractAddress'
+    >
   >({
     name: '',
     sampleType: '',
@@ -321,12 +336,19 @@ function SamplesPage() {
     setBlockchainSuccess(null)
 
     try {
-      const { signer } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const { signer, provider } = await connectWallet()
+      const network = await provider.getNetwork()
 
       const results = await Promise.all(
         samples.map(async (sample) => {
           try {
+            const deployment = getSampleDeployment(sample)
+            if (deployment.chainId !== network.chainId) {
+              return null
+            }
+
+            const contract =
+              await getSampleTrackingContractForSample(signer, sample)
             const blockchainSample = await contract.getSample(
               BigInt(sample.blockchainSampleId),
             )
@@ -336,7 +358,7 @@ function SamplesPage() {
             }
 
             return {
-              id: sample.blockchainSampleId,
+              id: sample.id,
               info: {
                 status: Number(
                   blockchainSample.status,
@@ -403,10 +425,12 @@ function SamplesPage() {
     setBlockchainSuccess(null)
 
     try {
-      setIsChangingStatus(sample.blockchainSampleId)
+      setIsChangingStatus(sample.id)
 
-      const { signer } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const deployment = getSampleDeployment(sample)
+      const { signer } = await connectWallet(deployment.chainId)
+      const contract =
+        await getSampleTrackingContractForSample(signer, sample)
 
       const blockchainSample = await contract.getSample(
         BigInt(sample.blockchainSampleId),
@@ -463,7 +487,7 @@ function SamplesPage() {
 
       setBlockchainStatuses((previous) => ({
         ...previous,
-        [sample.blockchainSampleId]: {
+        [sample.id]: {
           status: Number(
             updatedSample.status,
           ) as BlockchainSampleStatus,
@@ -502,10 +526,12 @@ function SamplesPage() {
     setBlockchainSuccess(null)
 
     try {
-      setIsChangingStatus(sample.blockchainSampleId)
+      setIsChangingStatus(sample.id)
 
-      const { signer } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const deployment = getSampleDeployment(sample)
+      const { signer } = await connectWallet(deployment.chainId)
+      const contract =
+        await getSampleTrackingContractForSample(signer, sample)
 
       const signerAddress = await signer.getAddress()
 
@@ -556,7 +582,7 @@ function SamplesPage() {
 
       setBlockchainStatuses((previous) => ({
         ...previous,
-        [sample.blockchainSampleId]: {
+        [sample.id]: {
           status: Number(
             updatedSample.status,
           ) as BlockchainSampleStatus,
@@ -593,10 +619,12 @@ function SamplesPage() {
     setBlockchainSuccess(null)
 
     try {
-      setIsChangingStatus(sample.blockchainSampleId)
+      setIsChangingStatus(sample.id)
 
-      const { signer } = await connectWallet()
-      const contract = getSampleTrackingContract(signer)
+      const deployment = getSampleDeployment(sample)
+      const { signer } = await connectWallet(deployment.chainId)
+      const contract =
+        await getSampleTrackingContractForSample(signer, sample)
 
       const signerAddress = await signer.getAddress()
 
@@ -638,7 +666,7 @@ function SamplesPage() {
 
       setBlockchainStatuses((previous) => ({
         ...previous,
-        [sample.blockchainSampleId]: {
+        [sample.id]: {
           status: Number(
             updatedSample.status,
           ) as BlockchainSampleStatus,
@@ -698,6 +726,10 @@ function SamplesPage() {
   ) => {
     event.preventDefault()
 
+    if (pendingBlockchainRegistration) {
+      return
+    }
+
     setFormError(null)
     setSuccessMessage(null)
 
@@ -725,12 +757,16 @@ function SamplesPage() {
     try {
       setIsSubmitting(true)
 
-      const { signer } = await connectWallet()
+      const { signer, provider } = await connectWallet()
+      const network = await provider.getNetwork()
       const contract = getSampleTrackingContract(signer)
+      const blockchainContractAddress = await contract.getAddress()
+      const blockchainDeploymentId = await contract.deploymentId()
 
       const transaction = await contract.registerSample()
 
-      blockchainTxHash = transaction.hash
+      const transactionHash = transaction.hash
+      blockchainTxHash = transactionHash
 
       const receipt = await transaction.wait()
 
@@ -763,17 +799,28 @@ function SamplesPage() {
 
       const requestData: CreateSampleRequest = {
         blockchainSampleId,
+        blockchainDeploymentId,
+        blockchainChainId: network.chainId.toString(),
+        blockchainContractAddress,
         name,
         sampleType,
         description,
       }
 
+      setPendingBlockchainRegistration({
+        request: requestData,
+        transactionHash,
+      })
+
       await sampleService.create(requestData)
+      setPendingBlockchainRegistration(null)
 
       const refreshSuccessful = await fetchSamples()
 
       if (!refreshSuccessful) {
-        setFormError(
+        setFormError(null)
+        setIsCreateFormOpen(false)
+        setSuccessMessage(
           'A minta létrejött, de a lista frissítése nem sikerült. Frissítsd az oldalt.',
         )
         return
@@ -821,6 +868,53 @@ function SamplesPage() {
     }
   }
 
+  const handleRetryDatabaseSave = async () => {
+    if (!pendingBlockchainRegistration) {
+      return
+    }
+
+    setFormError(null)
+    setIsSubmitting(true)
+
+    try {
+      const { request, transactionHash } =
+        pendingBlockchainRegistration
+
+      await sampleService.create(request)
+      setPendingBlockchainRegistration(null)
+
+      const refreshSuccessful = await fetchSamples()
+
+      if (!refreshSuccessful) {
+        setFormError(null)
+        setIsCreateFormOpen(false)
+        setSuccessMessage(
+          'A minta adatbázisba mentése sikerült, de a lista frissítése nem. Frissítsd az oldalt.',
+        )
+        return
+      }
+
+      resetForm()
+      setIsCreateFormOpen(false)
+      setSuccessMessage(
+        `A minta adatai sikeresen elmentve. Blockchain ID: ${request.blockchainSampleId}. Tranzakcióazonosító: ${transactionHash}`,
+      )
+    } catch (err: unknown) {
+      const apiError = axios.isAxiosError(err)
+        ? err.response?.data?.detail ??
+          'Az API nem tudta elmenteni a minta adatait.'
+        : err instanceof Error
+          ? err.message
+          : 'Ismeretlen hiba történt.'
+
+      setFormError(
+        `Az adatbázis-mentés újrapróbálása nem sikerült. ${apiError}`,
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
   const formatDate = (date: string) =>
     new Intl.DateTimeFormat('hu-HU', {
       year: 'numeric',
@@ -834,7 +928,7 @@ function SamplesPage() {
     const query = searchQuery.trim().toLowerCase()
 
     return samples.filter((sample) => {
-      const blockchainInfo = blockchainStatuses[sample.blockchainSampleId]
+      const blockchainInfo = blockchainStatuses[sample.id]
       const status = blockchainInfo?.status
 
       const matchesStatus =
@@ -1109,6 +1203,22 @@ function SamplesPage() {
               </div>
             )}
 
+            {pendingBlockchainRegistration && (
+              <button
+                type="button"
+                className="primary-button"
+                style={getButtonStyle('primary', {
+                  disabled: isSubmitting,
+                })}
+                onClick={handleRetryDatabaseSave}
+                disabled={isSubmitting}
+              >
+                {isSubmitting
+                  ? 'Adatbázis-mentés folyamatban...'
+                  : 'Adatbázis-mentés újrapróbálása'}
+              </button>
+            )}
+
             <div
               className="sample-form-actions"
               style={{
@@ -1134,12 +1244,19 @@ function SamplesPage() {
               <button
                 type="submit"
                 className="primary-button"
-                style={getButtonStyle('primary', { disabled: isSubmitting })}
-                disabled={isSubmitting}
+                style={getButtonStyle('primary', {
+                  disabled:
+                    isSubmitting || pendingBlockchainRegistration !== null,
+                })}
+                disabled={
+                  isSubmitting || pendingBlockchainRegistration !== null
+                }
               >
                 {isSubmitting
                   ? 'Blockchain-regisztráció folyamatban...'
-                  : 'Minta regisztrálása'}
+                  : pendingBlockchainRegistration
+                    ? 'A blokklánc-regisztráció már sikerült'
+                    : 'Minta regisztrálása'}
               </button>
             </div>
           </form>
@@ -1198,11 +1315,11 @@ function SamplesPage() {
               <tbody>
                 {filteredSamples.map((sample) => {
                   const blockchainInfo =
-                    blockchainStatuses[sample.blockchainSampleId]
+                    blockchainStatuses[sample.id]
 
                   const status = blockchainInfo?.status
                   const isRowBusy =
-                    isChangingStatus === sample.blockchainSampleId
+                    isChangingStatus === sample.id
                   const isAnyRowBusy = isChangingStatus !== null
 
                   const nextStatus =
@@ -1245,6 +1362,20 @@ function SamplesPage() {
                         >
                           #{sample.blockchainSampleId}
                         </code>
+                        <div
+                          title={sample.blockchainContractAddress ?? undefined}
+                          style={{
+                            marginTop: '3px',
+                            color: '#64748b',
+                            fontSize: '0.72rem',
+                          }}
+                        >
+                          {sample.blockchainDeploymentId &&
+                          sample.blockchainChainId &&
+                          sample.blockchainContractAddress
+                            ? `Deploy ${sample.blockchainDeploymentId.slice(2, 8)} · Lánc ${sample.blockchainChainId} · ${sample.blockchainContractAddress.slice(0, 8)}…${sample.blockchainContractAddress.slice(-4)}`
+                            : 'Telepítés nincs rögzítve'}
+                        </div>
                       </td>
 
                       <td>{sample.sampleType}</td>

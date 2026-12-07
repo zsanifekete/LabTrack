@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 
@@ -37,16 +37,11 @@ function getTopbarButtonStyle(disabled = false): CSSProperties {
 function AppLayout() {
   const location = useLocation()
   const navigate = useNavigate()
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [hoveredPath, setHoveredPath] = useState<string | null>(null)
 
   const isAuthenticated = Boolean(
     sessionStorage.getItem('labtrack_access_token'),
   )
-
-  useEffect(() => {
-    setIsLoggingOut(false)
-  }, [location.pathname])
 
   const currentPage =
     navigationItems.find((item) => item.path === location.pathname)?.label ??
@@ -54,7 +49,6 @@ function AppLayout() {
 
   // Kijelentkezés.
   const handleLogout = () => {
-    setIsLoggingOut(true)
     authService.logout()
     navigate('/login', { replace: true })
   }
@@ -305,11 +299,10 @@ function AppLayout() {
                 <button
                   type="button"
                   className="secondary-button"
-                  style={getTopbarButtonStyle(isLoggingOut)}
-                  disabled={isLoggingOut}
+                  style={getTopbarButtonStyle()}
                   onClick={handleLogout}
                 >
-                  {isLoggingOut ? 'Kilépés...' : 'Kijelentkezés'}
+                  Kijelentkezés
                 </button>
               </>
             ) : (

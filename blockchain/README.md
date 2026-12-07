@@ -30,6 +30,35 @@ npx hardhat test solidity
 npx hardhat test mocha
 ```
 
+### Deploy SampleTracking
+
+Every `SampleTracking` deployment requires a unique 32-byte `deploymentId`.
+Generate one for each deployment, including after resetting the local chain:
+
+```shell
+node -e "console.log('0x' + require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Pass the value to Ignition in a parameters file:
+
+```json
+{
+  "SampleTrackingModule": {
+    "deploymentId": "0x<64 hex characters>"
+  }
+}
+```
+
+Then deploy the module:
+
+```shell
+npx hardhat ignition deploy ignition/modules/SampleTracking.ts --network localhost --parameters ignition/parameters.local.json
+```
+
+Do not reuse a deployment ID. The frontend reads the ID from the deployed
+contract, and the API uses it to distinguish samples when a reset reuses the
+same chain ID and contract address.
+
 ### Make a deployment to Sepolia
 
 This project includes an example Ignition module to deploy the contract. You can deploy this module to a locally simulated chain or to Sepolia.
