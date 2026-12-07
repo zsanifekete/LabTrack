@@ -1,15 +1,18 @@
-
 import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { isAddress, ZeroAddress } from 'ethers'
 import axios from 'axios'
 
 import sampleService from '../services/api/sampleService'
+import userProfileService from '../services/userProfileService'
+
 import {
   connectWallet,
   getSampleTrackingContract,
 } from '../services/blockchain/contract'
 
 import type { Sample } from '../types/sample'
+import type { UserProfile } from '../types/userProfile'
 
 type BlockchainSampleStatus = 0 | 1 | 2 | 3 | 4
 
@@ -33,17 +36,138 @@ const STATUS_LABELS: Record<BlockchainSampleStatus, string> = {
   4: 'Archivált',
 }
 
+const STATUS_BADGE_STYLES: Record<
+  BlockchainSampleStatus,
+  { background: string; color: string; border: string; dot: string }
+> = {
+  0: {
+    background: '#eff6ff',
+    color: '#1d4ed8',
+    border: '#bfdbfe',
+    dot: '#2563eb',
+  },
+  1: {
+    background: '#fffbeb',
+    color: '#b45309',
+    border: '#fde68a',
+    dot: '#d97706',
+  },
+  2: {
+    background: '#f0fdf4',
+    color: '#15803d',
+    border: '#bbf7d0',
+    dot: '#16a34a',
+  },
+  3: {
+    background: '#f1f5f9',
+    color: '#334155',
+    border: '#cbd5e1',
+    dot: '#475569',
+  },
+  4: {
+    background: '#faf5ff',
+    color: '#6d28d9',
+    border: '#e9d5ff',
+    dot: '#7c3aed',
+  },
+}
+
+function getButtonStyle(
+  variant: 'primary' | 'secondary' | 'subtle',
+  options?: { disabled?: boolean; compact?: boolean },
+): CSSProperties {
+  const disabled = Boolean(options?.disabled)
+  const compact = Boolean(options?.compact)
+
+  const base: CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    padding: compact ? '6px 12px' : '9px 14px',
+    borderRadius: '8px',
+    fontSize: compact ? '0.8125rem' : '0.875rem',
+    fontWeight: 600,
+    lineHeight: 1.25,
+    whiteSpace: 'nowrap',
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    opacity: disabled ? 0.55 : 1,
+    transition:
+      'background-color 140ms ease, border-color 140ms ease, opacity 140ms ease',
+    userSelect: 'none',
+  }
+
+  if (variant === 'primary') {
+    return {
+      ...base,
+      backgroundColor: '#2563eb',
+      color: '#ffffff',
+      border: '1px solid #2563eb',
+    }
+  }
+
+  if (variant === 'subtle') {
+    return {
+      ...base,
+      backgroundColor: '#f8fafc',
+      color: '#334155',
+      border: '1px solid #cbd5e1',
+    }
+  }
+
+  return {
+    ...base,
+    backgroundColor: '#ffffff',
+    color: '#1e293b',
+    border: '1px solid #cbd5e1',
+  }
+}
+
+function StatusBadge({ status }: { status: BlockchainSampleStatus }) {
+  const palette = STATUS_BADGE_STYLES[status]
+
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '6px',
+        padding: '4px 10px',
+        borderRadius: '999px',
+        fontSize: '0.8125rem',
+        fontWeight: 600,
+        background: palette.background,
+        color: palette.color,
+        border: `1px solid ${palette.border}`,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <span
+        style={{
+          width: '7px',
+          height: '7px',
+          borderRadius: '50%',
+          background: palette.dot,
+        }}
+      />
+      {STATUS_LABELS[status]}
+    </span>
+  )
+}
+
 function TransfersPage() {
   const [samples, setSamples] = useState<Sample[]>([])
   const [blockchainData, setBlockchainData] = useState<
     Record<string, BlockchainSampleInfo>
   >({})
+  const [userProfiles, setUserProfiles] = useState<UserProfile[]>([])
 
   const [walletAddress, setWalletAddress] = useState<string | null>(null)
   const [recipients, setRecipients] = useState<Record<string, string>>({})
 
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [isLoadingProfiles, setIsLoadingProfiles] = useState(false)
   const [processingSampleId, setProcessingSampleId] = useState<string | null>(
     null,
   )
@@ -51,7 +175,7 @@ function TransfersPage() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
-  // Minták betöltése az API-ból
+  // Minták betöltése az API-ból.
   useEffect(() => {
     let ignore = false
 
@@ -88,7 +212,78 @@ function TransfersPage() {
     }
   }, [])
 
-  // Blockchain-adatok és függő átadások betöltése
+  // Felhasználói profilok kezdeti betöltése.
+  useEffect(() => {
+    let ignore = false
+
+    const loadProfiles = async () => {
+      try {
+        const profiles = await userProfileService.getAll()
+
+        if (!ignore) {
+          setUserProfiles(profiles)
+        }
+      } catch (err) {
+        console.error(
+          'Felhasználói profilok betöltési hiba:',
+          err,
+        )
+      }
+    }
+
+    void loadProfiles()
+
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  // Felhasználói profilok kézi frissítése.
+  const fetchUserProfiles = async () => {
+    setIsLoadingProfiles(true)
+
+    try {
+      const profiles = await userProfileService.getAll()
+      setUserProfiles(profiles)
+    } catch (err) {
+      console.error(
+        'Felhasználói profilok betöltési hiba:',
+        err,
+      )
+      setError('Nem sikerült frissíteni a felhasználói neveket.')
+    } finally {
+      setIsLoadingProfiles(false)
+    }
+  }
+
+  // Tárcacímhez tartozó felhasználói név meghatározása.
+  const getUserName = (address: string) => {
+    const profile = userProfiles.find(
+      (user) =>
+        user.walletAddress.toLowerCase() === address.toLowerCase(),
+    )
+
+    return profile?.fullName ?? 'Nincs megadva'
+  }
+
+  // Tárcacím és név megjelenítése.
+  const renderUser = (address: string) => (
+    <div>
+      <strong>{getUserName(address)}</strong>
+      <div
+        style={{
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontSize: '0.78rem',
+          color: '#64748b',
+          marginTop: '2px',
+        }}
+      >
+        {formatAddress(address)}
+      </div>
+    </div>
+  )
+
+  // Blockchain-adatok és függő átadások betöltése.
   const loadTransfers = async () => {
     setIsRefreshing(true)
     setError(null)
@@ -170,7 +365,7 @@ function TransfersPage() {
     }
   }
 
-  // Átadás kezdeményezése
+  // Átadás kezdeményezése.
   const handleInitiateTransfer = async (sample: Sample) => {
     const recipientAddress = recipients[
       sample.blockchainSampleId
@@ -287,7 +482,7 @@ function TransfersPage() {
     }
   }
 
-  // Átadás elfogadása
+  // Átadás elfogadása.
   const handleAcceptTransfer = async (sample: Sample) => {
     setError(null)
     setSuccess(null)
@@ -343,7 +538,7 @@ function TransfersPage() {
     }
   }
 
-  // Átadás elutasítása
+  // Átadás elutasítása.
   const handleRejectTransfer = async (sample: Sample) => {
     setError(null)
     setSuccess(null)
@@ -442,34 +637,105 @@ function TransfersPage() {
         </p>
       </div>
 
-      <div className="samples-panel">
-        <div className="samples-panel-header">
+      <div
+        className="samples-panel"
+        style={{
+          padding: 'clamp(20px, 3vw, 32px)',
+          borderRadius: '14px',
+        }}
+      >
+        <div
+          className="samples-panel-header"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: '16px',
+            marginBottom: '20px',
+          }}
+        >
           <div>
-            <h2>Blockchain-átadások</h2>
-            <p>
+            <h2 style={{ margin: 0 }}>Blockchain-átadások</h2>
+            <p style={{ margin: '6px 0 0' }}>
               A függő átadások és a minták aktuális felelőseinek kezelése.
             </p>
           </div>
 
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => void loadTransfers()}
-            disabled={
-              isRefreshing ||
-              isLoading ||
-              samples.length === 0
-            }
+          <div
+            className="samples-header-actions"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '10px',
+            }}
           >
-            {isRefreshing
-              ? 'Betöltés...'
-              : 'Átadások frissítése'}
-          </button>
+            <button
+              type="button"
+              className="secondary-button"
+              style={getButtonStyle('secondary', {
+                disabled: isLoadingProfiles,
+              })}
+              onClick={() => void fetchUserProfiles()}
+              disabled={isLoadingProfiles}
+            >
+              {isLoadingProfiles
+                ? 'Nevek betöltése...'
+                : 'Nevek frissítése'}
+            </button>
+
+            <button
+              type="button"
+              className="primary-button"
+              style={getButtonStyle('primary', {
+                disabled:
+                  isRefreshing || isLoading || samples.length === 0,
+              })}
+              onClick={() => void loadTransfers()}
+              disabled={
+                isRefreshing ||
+                isLoading ||
+                samples.length === 0
+              }
+            >
+              {isRefreshing
+                ? 'Betöltés...'
+                : 'Átadások frissítése'}
+            </button>
+          </div>
         </div>
 
         {walletAddress && (
-          <div className="samples-message">
-            Csatlakoztatott tárca: {formatAddress(walletAddress)}
+          <div
+            className="samples-message"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '12px 18px',
+              marginBottom: '20px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '10px',
+            }}
+          >
+            <span>Csatlakoztatott tárca:</span>
+            <code
+              style={{
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontSize: '0.85rem',
+                background: '#ffffff',
+                padding: '4px 10px',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                color: '#0f172a',
+              }}
+            >
+              {walletAddress}
+            </code>
           </div>
         )}
 
@@ -499,24 +765,50 @@ function TransfersPage() {
 
         {!isLoading && samples.length > 0 && (
           <>
-            <div className="sample-form-heading">
-              <h3>Függő átadások ({pendingTransfers.length})</h3>
-              <p>
+            <div
+              className="sample-form-heading"
+              style={{ marginTop: '8px', marginBottom: '14px' }}
+            >
+              <h3 style={{ margin: 0 }}>
+                Függő átadások ({pendingTransfers.length})
+              </h3>
+              <p style={{ margin: '6px 0 0' }}>
                 Az elfogadásra vagy elutasításra váró átadások.
               </p>
             </div>
 
             {Object.keys(blockchainData).length === 0 ? (
-              <div className="samples-message">
+              <div
+                className="samples-message"
+                style={{
+                  padding: '14px 18px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  marginBottom: '24px',
+                }}
+              >
                 Az átadások megjelenítéséhez kattints az „Átadások
                 frissítése” gombra.
               </div>
             ) : pendingTransfers.length === 0 ? (
-              <div className="samples-message">
+              <div
+                className="samples-message"
+                style={{
+                  padding: '14px 18px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  marginBottom: '24px',
+                }}
+              >
                 Jelenleg nincs függő átadás.
               </div>
             ) : (
-              <div className="samples-table-wrapper">
+              <div
+                className="samples-table-wrapper"
+                style={{ marginBottom: '28px' }}
+              >
                 <table className="samples-table">
                   <thead>
                     <tr>
@@ -538,55 +830,93 @@ function TransfersPage() {
                         walletAddress?.toLowerCase() ===
                         pending.to.toLowerCase()
 
+                      const isRowBusy =
+                        processingSampleId === sample.blockchainSampleId
+                      const isAnyRowBusy = processingSampleId !== null
+
                       return (
                         <tr key={sample.id}>
                           <td className="sample-name">
                             {sample.name}
                           </td>
 
-                          <td>{sample.blockchainSampleId}</td>
+                          <td>
+                            <code
+                              style={{
+                                fontFamily:
+                                  'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                fontSize: '0.85rem',
+                                background: '#f1f5f9',
+                                padding: '2px 6px',
+                                borderRadius: '6px',
+                              }}
+                            >
+                              #{sample.blockchainSampleId}
+                            </code>
+                          </td>
 
                           <td title={pending.from}>
-                            {formatAddress(pending.from)}
+                            {renderUser(pending.from)}
                           </td>
 
                           <td title={pending.to}>
-                            {formatAddress(pending.to)}
+                            {renderUser(pending.to)}
                           </td>
 
                           <td>
                             {isRecipient ? (
-                              <div className="samples-header-actions">
+                              <div
+                                className="samples-header-actions"
+                                style={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  gap: '8px',
+                                  alignItems: 'center',
+                                }}
+                              >
                                 <button
                                   type="button"
                                   className="primary-button"
-                                  disabled={
-                                    processingSampleId ===
-                                    sample.blockchainSampleId
-                                  }
+                                  style={getButtonStyle('primary', {
+                                    compact: true,
+                                    disabled: isAnyRowBusy,
+                                  })}
+                                  disabled={isAnyRowBusy}
                                   onClick={() =>
                                     void handleAcceptTransfer(sample)
                                   }
                                 >
-                                  Elfogadás
+                                  {isRowBusy
+                                    ? 'Folyamatban...'
+                                    : 'Elfogadás'}
                                 </button>
 
                                 <button
                                   type="button"
                                   className="secondary-button"
-                                  disabled={
-                                    processingSampleId ===
-                                    sample.blockchainSampleId
-                                  }
+                                  style={getButtonStyle('secondary', {
+                                    compact: true,
+                                    disabled: isAnyRowBusy,
+                                  })}
+                                  disabled={isAnyRowBusy}
                                   onClick={() =>
                                     void handleRejectTransfer(sample)
                                   }
                                 >
-                                  Elutasítás
+                                  {isRowBusy
+                                    ? 'Folyamatban...'
+                                    : 'Elutasítás'}
                                 </button>
                               </div>
                             ) : (
-                              'Címzett jóváhagyására vár'
+                              <span
+                                style={{
+                                  fontSize: '0.85rem',
+                                  color: '#64748b',
+                                }}
+                              >
+                                Címzett jóváhagyására vár
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -597,9 +927,12 @@ function TransfersPage() {
               </div>
             )}
 
-            <div className="sample-form-heading">
-              <h3>Új átadás kezdeményezése</h3>
-              <p>
+            <div
+              className="sample-form-heading"
+              style={{ marginTop: '24px', marginBottom: '14px' }}
+            >
+              <h3 style={{ margin: 0 }}>Új átadás kezdeményezése</h3>
+              <p style={{ margin: '6px 0 0' }}>
                 Csak a minta aktuális felelőse kezdeményezhet átadást.
                 A címzettnek Laboráns vagy Elemző szerepkörrel kell
                 rendelkeznie.
@@ -607,7 +940,15 @@ function TransfersPage() {
             </div>
 
             {availableSamples.length === 0 ? (
-              <div className="samples-message">
+              <div
+                className="samples-message"
+                style={{
+                  padding: '14px 18px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                }}
+              >
                 Nincs jelenleg átadható minta.
               </div>
             ) : (
@@ -633,18 +974,37 @@ function TransfersPage() {
                         walletAddress?.toLowerCase() ===
                         info.currentResponsible.toLowerCase()
 
+                      const isRowBusy =
+                        processingSampleId === sample.blockchainSampleId
+                      const isAnyRowBusy = processingSampleId !== null
+
                       return (
                         <tr key={sample.id}>
                           <td className="sample-name">
                             {sample.name}
                           </td>
 
-                          <td>{sample.blockchainSampleId}</td>
+                          <td>
+                            <code
+                              style={{
+                                fontFamily:
+                                  'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                fontSize: '0.85rem',
+                                background: '#f1f5f9',
+                                padding: '2px 6px',
+                                borderRadius: '6px',
+                              }}
+                            >
+                              #{sample.blockchainSampleId}
+                            </code>
+                          </td>
 
-                          <td>{STATUS_LABELS[info.status]}</td>
+                          <td>
+                            <StatusBadge status={info.status} />
+                          </td>
 
                           <td title={info.currentResponsible}>
-                            {formatAddress(info.currentResponsible)}
+                            {renderUser(info.currentResponsible)}
                           </td>
 
                           <td>
@@ -660,19 +1020,33 @@ function TransfersPage() {
                                 )
                               }
                               placeholder="0x..."
-                              disabled={!isResponsible}
+                              disabled={!isResponsible || isAnyRowBusy}
+                              style={{
+                                width: '100%',
+                                minWidth: '190px',
+                                padding: '8px 12px',
+                                borderRadius: '8px',
+                                border: '1px solid #cbd5e1',
+                                background:
+                                  !isResponsible || isAnyRowBusy
+                                    ? '#f8fafc'
+                                    : '#ffffff',
+                                fontFamily:
+                                  'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                fontSize: '0.82rem',
+                              }}
                             />
                           </td>
 
                           <td>
                             <button
                               type="button"
-                              className="secondary-button"
-                              disabled={
-                                !isResponsible ||
-                                processingSampleId ===
-                                  sample.blockchainSampleId
-                              }
+                              className="primary-button"
+                              style={getButtonStyle('primary', {
+                                compact: true,
+                                disabled: !isResponsible || isAnyRowBusy,
+                              })}
+                              disabled={!isResponsible || isAnyRowBusy}
                               title={
                                 isResponsible
                                   ? 'Átadás kezdeményezése'
@@ -682,10 +1056,7 @@ function TransfersPage() {
                                 void handleInitiateTransfer(sample)
                               }
                             >
-                              {processingSampleId ===
-                              sample.blockchainSampleId
-                                ? 'Folyamatban...'
-                                : 'Átadás'}
+                              {isRowBusy ? 'Folyamatban...' : 'Átadás'}
                             </button>
                           </td>
                         </tr>

@@ -10,6 +10,8 @@ public class LabTrackDbContext(
 {
     public DbSet<Sample> Samples => Set<Sample>();
 
+    public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -39,6 +41,27 @@ public class LabTrackDbContext(
                 .HasMaxLength(100);
 
             entity.Property(sample => sample.CreatedAtUtc)
+                .IsRequired();
+        });
+
+        modelBuilder.Entity<UserProfile>(entity =>
+        {
+            entity.ToTable("UserProfiles");
+
+            entity.HasKey(user => user.Id);
+
+            entity.Property(user => user.WalletAddress)
+                .IsRequired()
+                .HasMaxLength(42);
+
+            entity.HasIndex(user => user.WalletAddress)
+                .IsUnique();
+
+            entity.Property(user => user.FullName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(user => user.CreatedAtUtc)
                 .IsRequired();
         });
     }

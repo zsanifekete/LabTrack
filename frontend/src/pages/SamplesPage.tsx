@@ -1,10 +1,11 @@
-
-import { useCallback, useEffect, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { CSSProperties, ChangeEvent, FormEvent } from 'react'
 import type { Log, LogDescription } from 'ethers'
 import axios from 'axios'
 
 import sampleService from '../services/api/sampleService'
+import userProfileService from '../services/userProfileService'
+
 import {
   connectWallet,
   getSampleTrackingContract,
@@ -14,6 +15,8 @@ import type {
   CreateSampleRequest,
   Sample,
 } from '../types/sample'
+
+import type { UserProfile } from '../types/userProfile'
 
 type BlockchainSampleStatus = 0 | 1 | 2 | 3 | 4
 
@@ -30,10 +33,165 @@ const STATUS_LABELS: Record<BlockchainSampleStatus, string> = {
   4: 'Archivált',
 }
 
+const STATUS_BADGE_STYLES: Record<
+  BlockchainSampleStatus,
+  { background: string; color: string; border: string; dot: string }
+> = {
+  0: {
+    background: '#eff6ff',
+    color: '#1d4ed8',
+    border: '#bfdbfe',
+    dot: '#2563eb',
+  },
+  1: {
+    background: '#fffbeb',
+    color: '#b45309',
+    border: '#fde68a',
+    dot: '#d97706',
+  },
+  2: {
+    background: '#f0fdf4',
+    color: '#15803d',
+    border: '#bbf7d0',
+    dot: '#16a34a',
+  },
+  3: {
+    background: '#f1f5f9',
+    color: '#334155',
+    border: '#cbd5e1',
+    dot: '#475569',
+  },
+  4: {
+    background: '#faf5ff',
+    color: '#6d28d9',
+    border: '#e9d5ff',
+    dot: '#7c3aed',
+  },
+}
+
+function getButtonStyle(
+  variant: 'primary' | 'secondary' | 'subtle',
+  options?: { disabled?: boolean; compact?: boolean },
+): CSSProperties {
+  const disabled = Boolean(options?.disabled)
+  const compact = Boolean(options?.compact)
+
+  const base: CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    padding: compact ? '6px 12px' : '9px 14px',
+    borderRadius: '8px',
+    fontSize: compact ? '0.8125rem' : '0.875rem',
+    fontWeight: 600,
+    lineHeight: 1.25,
+    whiteSpace: 'nowrap',
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    opacity: disabled ? 0.55 : 1,
+    transition:
+      'background-color 140ms ease, border-color 140ms ease, opacity 140ms ease',
+    userSelect: 'none',
+  }
+
+  if (variant === 'primary') {
+    return {
+      ...base,
+      backgroundColor: '#2563eb',
+      color: '#ffffff',
+      border: '1px solid #2563eb',
+    }
+  }
+
+  if (variant === 'subtle') {
+    return {
+      ...base,
+      backgroundColor: '#f8fafc',
+      color: '#334155',
+      border: '1px solid #cbd5e1',
+    }
+  }
+
+  return {
+    ...base,
+    backgroundColor: '#ffffff',
+    color: '#1e293b',
+    border: '1px solid #cbd5e1',
+  }
+}
+
+function StatusBadge({ status }: { status?: BlockchainSampleStatus }) {
+  if (status === undefined) {
+    return (
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          padding: '4px 10px',
+          borderRadius: '999px',
+          fontSize: '0.8125rem',
+          fontWeight: 600,
+          background: '#f8fafc',
+          color: '#64748b',
+          border: '1px solid #e2e8f0',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span
+          style={{
+            width: '7px',
+            height: '7px',
+            borderRadius: '50%',
+            background: '#94a3b8',
+          }}
+        />
+        Nincs betöltve
+      </span>
+    )
+  }
+
+  const palette = STATUS_BADGE_STYLES[status]
+
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '6px',
+        padding: '4px 10px',
+        borderRadius: '999px',
+        fontSize: '0.8125rem',
+        fontWeight: 600,
+        background: palette.background,
+        color: palette.color,
+        border: `1px solid ${palette.border}`,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <span
+        style={{
+          width: '7px',
+          height: '7px',
+          borderRadius: '50%',
+          background: palette.dot,
+        }}
+      />
+      {STATUS_LABELS[status]}
+    </span>
+  )
+}
+
 function SamplesPage() {
   const [samples, setSamples] = useState<Sample[]>([])
+  const [userProfiles, setUserProfiles] = useState<UserProfile[]>([])
+
   const [isLoading, setIsLoading] = useState(true)
+  const [isLoadingProfiles, setIsLoadingProfiles] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<string>('all')
 
   const [isCreateFormOpen, setIsCreateFormOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -56,7 +214,7 @@ function SamplesPage() {
     description: '',
   })
 
-  // Minták újratöltése
+  // Minták újratöltése.
   const fetchSamples = useCallback(async () => {
     try {
       const data = await sampleService.getAll()
@@ -79,7 +237,21 @@ function SamplesPage() {
     }
   }, [])
 
-  // Kezdeti adatbetöltés
+  // Felhasználói profilok betöltése az adatbázisból.
+  const fetchUserProfiles = useCallback(async () => {
+    setIsLoadingProfiles(true)
+
+    try {
+      const profiles = await userProfileService.getAll()
+      setUserProfiles(profiles)
+    } catch (err: unknown) {
+      console.error('Felhasználói profilok betöltési hiba:', err)
+    } finally {
+      setIsLoadingProfiles(false)
+    }
+  }, [])
+
+  // Kezdeti adatbetöltés.
   useEffect(() => {
     let ignore = false
 
@@ -116,7 +288,33 @@ function SamplesPage() {
     }
   }, [])
 
-  // Blockchain-státuszok lekérdezése
+  // Felhasználói profilok kezdeti betöltése.
+  useEffect(() => {
+    let ignore = false
+
+    const loadProfiles = async () => {
+      try {
+        const profiles = await userProfileService.getAll()
+
+        if (!ignore) {
+          setUserProfiles(profiles)
+        }
+      } catch (err) {
+        console.error(
+          'Felhasználói profilok betöltési hiba:',
+          err,
+        )
+      }
+    }
+
+    void loadProfiles()
+
+    return () => {
+      ignore = true
+    }
+  }, [])
+
+  // Blockchain-státuszok lekérdezése.
   const loadBlockchainStatuses = async () => {
     setIsLoadingStatuses(true)
     setBlockchainError(null)
@@ -186,7 +384,17 @@ function SamplesPage() {
     }
   }
 
-  // Blockchain-státusz módosítása
+  // Blockchain-tárcacímhez tartozó felhasználói név meghatározása.
+  const getResponsibleName = (address: string) => {
+    const profile = userProfiles.find(
+      (user) =>
+        user.walletAddress.toLowerCase() === address.toLowerCase(),
+    )
+
+    return profile?.fullName ?? 'Nincs megadva'
+  }
+
+  // Blockchain-státusz módosítása.
   const handleChangeStatus = async (
     sample: Sample,
     newStatus: 1 | 2,
@@ -288,7 +496,7 @@ function SamplesPage() {
     }
   }
 
-  // Minta lezárása – kizárólag az aktuális felelős Analyst
+  // Minta lezárása – kizárólag az aktuális felelős Analyst.
   const handleCloseSample = async (sample: Sample) => {
     setBlockchainError(null)
     setBlockchainSuccess(null)
@@ -379,7 +587,7 @@ function SamplesPage() {
     }
   }
 
-  // Minta archiválása – kizárólag Admin
+  // Minta archiválása – kizárólag Admin.
   const handleArchiveSample = async (sample: Sample) => {
     setBlockchainError(null)
     setBlockchainSuccess(null)
@@ -461,7 +669,7 @@ function SamplesPage() {
     }
   }
 
-  // Űrlapmezők kezelése
+  // Űrlapmezők kezelése.
   const handleInputChange = (
     event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => {
@@ -473,7 +681,7 @@ function SamplesPage() {
     }))
   }
 
-  // Űrlap alaphelyzetbe állítása
+  // Űrlap alaphelyzetbe állítása.
   const resetForm = () => {
     setFormData({
       name: '',
@@ -484,7 +692,7 @@ function SamplesPage() {
     setFormError(null)
   }
 
-  // Új minta létrehozása blockchain és adatbázis segítségével
+  // Új minta létrehozása blockchain és adatbázis segítségével.
   const handleCreateSample = async (
     event: FormEvent<HTMLFormElement>,
   ) => {
@@ -622,6 +830,40 @@ function SamplesPage() {
       minute: '2-digit',
     }).format(new Date(date))
 
+  const filteredSamples = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+
+    return samples.filter((sample) => {
+      const blockchainInfo = blockchainStatuses[sample.blockchainSampleId]
+      const status = blockchainInfo?.status
+
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'unloaded' && status === undefined) ||
+        String(status) === statusFilter
+
+      if (!matchesStatus) {
+        return false
+      }
+
+      if (!query) {
+        return true
+      }
+
+      const responsibleName = blockchainInfo
+        ? getResponsibleName(blockchainInfo.currentResponsible).toLowerCase()
+        : ''
+
+      return (
+        sample.name.toLowerCase().includes(query) ||
+        sample.sampleType.toLowerCase().includes(query) ||
+        sample.blockchainSampleId.toLowerCase().includes(query) ||
+        (sample.description ?? '').toLowerCase().includes(query) ||
+        responsibleName.includes(query)
+      )
+    })
+  }, [samples, blockchainStatuses, searchQuery, statusFilter, userProfiles])
+
   return (
     <section className="page-section">
       <div className="page-heading">
@@ -639,23 +881,51 @@ function SamplesPage() {
         </div>
       )}
 
-      <div className="samples-panel">
-        <div className="samples-panel-header">
+      <div
+        className="samples-panel"
+        style={{
+          padding: 'clamp(20px, 3vw, 32px)',
+          borderRadius: '14px',
+        }}
+      >
+        <div
+          className="samples-panel-header"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: '16px',
+            marginBottom: '20px',
+          }}
+        >
           <div>
-            <h2>Regisztrált minták</h2>
-            <p>
-              A rendszerben nyilvántartott laboratóriumi minták.
+            <h2 style={{ margin: 0 }}>Regisztrált minták</h2>
+            <p style={{ margin: '6px 0 0' }}>
+              A rendszerben nyilvántartott laboratóriumi minták és
+              blokklánc-állapotuk.
             </p>
           </div>
 
-          <div className="samples-header-actions">
+          <div
+            className="samples-header-actions"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '10px',
+            }}
+          >
             <span className="samples-count">
-              {samples.length} minta
+              {filteredSamples.length} / {samples.length} minta
             </span>
 
             <button
               type="button"
               className="secondary-button"
+              style={getButtonStyle('secondary', {
+                disabled: isLoadingStatuses || samples.length === 0,
+              })}
               onClick={loadBlockchainStatuses}
               disabled={isLoadingStatuses || samples.length === 0}
             >
@@ -666,7 +936,26 @@ function SamplesPage() {
 
             <button
               type="button"
-              className="primary-button"
+              className="secondary-button"
+              style={getButtonStyle('secondary', {
+                disabled: isLoadingProfiles,
+              })}
+              onClick={() => void fetchUserProfiles()}
+              disabled={isLoadingProfiles}
+            >
+              {isLoadingProfiles
+                ? 'Nevek betöltése...'
+                : 'Nevek frissítése'}
+            </button>
+
+            <button
+              type="button"
+              className={
+                isCreateFormOpen ? 'secondary-button' : 'primary-button'
+              }
+              style={getButtonStyle(
+                isCreateFormOpen ? 'secondary' : 'primary',
+              )}
               onClick={() => {
                 setIsCreateFormOpen((previous) => !previous)
                 setFormError(null)
@@ -678,16 +967,94 @@ function SamplesPage() {
           </div>
         </div>
 
+        {!isLoading && !error && samples.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '14px',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '14px 18px',
+              marginBottom: '22px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '10px',
+            }}
+          >
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Keresés név, típus, Blockchain ID vagy felelős alapján..."
+              aria-label="Minták keresése"
+              style={{
+                flex: '1 1 280px',
+                maxWidth: '440px',
+                padding: '9px 14px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                background: '#fff',
+                fontSize: '0.9rem',
+              }}
+            />
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                paddingLeft: '4px',
+                paddingRight: '4px',
+              }}
+            >
+              <label
+                htmlFor="statusFilter"
+                style={{ fontSize: '0.875rem', color: '#475569' }}
+              >
+                Státusz:
+              </label>
+              <select
+                id="statusFilter"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  background: '#fff',
+                  fontSize: '0.875rem',
+                }}
+              >
+                <option value="all">Mind</option>
+                <option value="0">Regisztrált</option>
+                <option value="1">Feldolgozás alatt</option>
+                <option value="2">Tárolt</option>
+                <option value="3">Lezárt</option>
+                <option value="4">Archivált</option>
+                <option value="unloaded">Nincs betöltve</option>
+              </select>
+            </div>
+          </div>
+        )}
+
         {isCreateFormOpen && (
           <form
             className="sample-form"
             onSubmit={handleCreateSample}
+            style={{
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '12px',
+              padding: '24px',
+              marginBottom: '24px',
+            }}
           >
             <div className="sample-form-heading">
               <h3>Új minta regisztrálása</h3>
               <p>
-                Add meg a laboratóriumi minta alapadatait.
-                A Blockchain ID automatikusan generálódik.
+                Add meg a laboratóriumi minta alapadatait. A Blockchain ID
+                automatikusan generálódik.
               </p>
             </div>
 
@@ -742,10 +1109,19 @@ function SamplesPage() {
               </div>
             )}
 
-            <div className="sample-form-actions">
+            <div
+              className="sample-form-actions"
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '10px',
+                marginTop: '14px',
+              }}
+            >
               <button
                 type="button"
                 className="secondary-button"
+                style={getButtonStyle('secondary', { disabled: isSubmitting })}
                 onClick={() => {
                   resetForm()
                   setIsCreateFormOpen(false)
@@ -758,6 +1134,7 @@ function SamplesPage() {
               <button
                 type="submit"
                 className="primary-button"
+                style={getButtonStyle('primary', { disabled: isSubmitting })}
                 disabled={isSubmitting}
               >
                 {isSubmitting
@@ -781,9 +1158,7 @@ function SamplesPage() {
         )}
 
         {isLoading && (
-          <div className="samples-message">
-            Minták betöltése...
-          </div>
+          <div className="samples-message">Minták betöltése...</div>
         )}
 
         {!isLoading && error && (
@@ -793,12 +1168,19 @@ function SamplesPage() {
         )}
 
         {!isLoading && !error && samples.length === 0 && (
-          <div className="samples-message">
-            Még nincs regisztrált minta.
-          </div>
+          <div className="samples-message">Még nincs regisztrált minta.</div>
         )}
 
-        {!isLoading && !error && samples.length > 0 && (
+        {!isLoading &&
+          !error &&
+          samples.length > 0 &&
+          filteredSamples.length === 0 && (
+            <div className="samples-message">
+              A megadott keresési vagy szűrési feltételekkel nincs találat.
+            </div>
+          )}
+
+        {!isLoading && !error && filteredSamples.length > 0 && (
           <div className="samples-table-wrapper">
             <table className="samples-table">
               <thead>
@@ -807,17 +1189,21 @@ function SamplesPage() {
                   <th>Blockchain ID</th>
                   <th>Minta típusa</th>
                   <th>Státusz</th>
+                  <th>Felelős</th>
                   <th>Létrehozás dátuma</th>
                   <th>Művelet</th>
                 </tr>
               </thead>
 
               <tbody>
-                {samples.map((sample) => {
+                {filteredSamples.map((sample) => {
                   const blockchainInfo =
                     blockchainStatuses[sample.blockchainSampleId]
 
                   const status = blockchainInfo?.status
+                  const isRowBusy =
+                    isChangingStatus === sample.blockchainSampleId
+                  const isAnyRowBusy = isChangingStatus !== null
 
                   const nextStatus =
                     status === 0
@@ -831,91 +1217,154 @@ function SamplesPage() {
                   return (
                     <tr key={sample.id}>
                       <td className="sample-name">
-                        {sample.name}
+                        <div>{sample.name}</div>
+                        {sample.description && (
+                          <div
+                            style={{
+                              fontSize: '0.8125rem',
+                              color: '#64748b',
+                              fontWeight: 400,
+                              marginTop: '2px',
+                            }}
+                          >
+                            {sample.description}
+                          </div>
+                        )}
                       </td>
 
-                      <td>{sample.blockchainSampleId}</td>
+                      <td>
+                        <code
+                          style={{
+                            fontFamily:
+                              'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            fontSize: '0.85rem',
+                            background: '#f1f5f9',
+                            padding: '2px 6px',
+                            borderRadius: '6px',
+                          }}
+                        >
+                          #{sample.blockchainSampleId}
+                        </code>
+                      </td>
 
                       <td>{sample.sampleType}</td>
 
                       <td>
-                        {status !== undefined
-                          ? STATUS_LABELS[status]
-                          : 'Nincs betöltve'}
+                        <StatusBadge status={status} />
                       </td>
 
-                      <td>{formatDate(sample.createdAtUtc)}</td>
+                      <td>
+                        {blockchainInfo ? (
+                          <div>
+                            <strong>
+                              {getResponsibleName(
+                                blockchainInfo.currentResponsible,
+                              )}
+                            </strong>
+                            <div
+                              style={{
+                                fontFamily:
+                                  'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                fontSize: '0.78rem',
+                                color: '#64748b',
+                                marginTop: '2px',
+                              }}
+                            >
+                              {`${blockchainInfo.currentResponsible.slice(0, 6)}...${blockchainInfo.currentResponsible.slice(-4)}`}
+                            </div>
+                          </div>
+                        ) : (
+                          <span style={{ color: '#94a3b8' }}>–</span>
+                        )}
+                      </td>
+
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {formatDate(sample.createdAtUtc)}
+                      </td>
 
                       <td>
                         {status === 0 || status === 1 ? (
                           <button
                             type="button"
                             className="secondary-button"
-                            disabled={
-                              isChangingStatus === sample.blockchainSampleId
-                            }
+                            style={getButtonStyle('secondary', {
+                              compact: true,
+                              disabled: isAnyRowBusy,
+                            })}
+                            disabled={isAnyRowBusy}
                             onClick={() => {
                               if (nextStatus !== null) {
-                                void handleChangeStatus(
-                                  sample,
-                                  nextStatus,
-                                )
+                                void handleChangeStatus(sample, nextStatus)
                               }
                             }}
                           >
-                            {isChangingStatus === sample.blockchainSampleId
+                            {isRowBusy
                               ? 'Folyamatban...'
                               : status === 0
                                 ? 'Feldolgozás indítása'
                                 : 'Tárolás'}
                           </button>
                         ) : status === 2 ? (
-                          <div className="sample-form-actions">
+                          <div
+                            className="sample-form-actions"
+                            style={{
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              gap: '8px',
+                              alignItems: 'center',
+                            }}
+                          >
                             <button
                               type="button"
                               className="secondary-button"
-                              disabled={
-                                isChangingStatus === sample.blockchainSampleId
-                              }
+                              style={getButtonStyle('subtle', {
+                                compact: true,
+                                disabled: isAnyRowBusy,
+                              })}
+                              disabled={isAnyRowBusy}
                               onClick={() =>
                                 void handleChangeStatus(sample, 1)
                               }
                             >
-                              Feldolgozás újraindítása
+                              {isRowBusy
+                                ? 'Folyamatban...'
+                                : 'Feldolgozás újraindítása'}
                             </button>
 
                             <button
                               type="button"
                               className="primary-button"
-                              disabled={
-                                isChangingStatus === sample.blockchainSampleId
-                              }
-                              onClick={() =>
-                                void handleCloseSample(sample)
-                              }
+                              style={getButtonStyle('primary', {
+                                compact: true,
+                                disabled: isAnyRowBusy,
+                              })}
+                              disabled={isAnyRowBusy}
+                              onClick={() => void handleCloseSample(sample)}
                             >
-                              Minta lezárása
+                              {isRowBusy ? 'Folyamatban...' : 'Minta lezárása'}
                             </button>
                           </div>
                         ) : status === 3 ? (
                           <button
                             type="button"
                             className="primary-button"
-                            disabled={
-                              isChangingStatus === sample.blockchainSampleId
-                            }
-                            onClick={() =>
-                              void handleArchiveSample(sample)
-                            }
+                            style={getButtonStyle('primary', {
+                              compact: true,
+                              disabled: isAnyRowBusy,
+                            })}
+                            disabled={isAnyRowBusy}
+                            onClick={() => void handleArchiveSample(sample)}
                           >
-                            {isChangingStatus === sample.blockchainSampleId
-                              ? 'Folyamatban...'
-                              : 'Archiválás'}
+                            {isRowBusy ? 'Folyamatban...' : 'Archiválás'}
                           </button>
                         ) : status === 4 ? (
-                          'Archiválva'
+                          <span
+                            style={{ fontSize: '0.85rem', color: '#64748b' }}
+                          >
+                            Archiválva
+                          </span>
                         ) : (
-                          '–'
+                          <span style={{ color: '#94a3b8' }}>–</span>
                         )}
                       </td>
                     </tr>

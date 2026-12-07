@@ -57,6 +57,33 @@ namespace LabTrack.Infrastructure.Data.Migrations
 
                     b.ToTable("Samples", (string)null);
                 });
+
+            modelBuilder.Entity("LabTrack.Domain.Entities.UserProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("WalletAddress")
+                        .IsRequired()
+                        .HasMaxLength(42)
+                        .HasColumnType("character varying(42)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WalletAddress")
+                        .IsUnique();
+
+                    b.ToTable("UserProfiles", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

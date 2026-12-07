@@ -25,10 +25,25 @@ public class ExceptionHandlingMiddleware(
                 "Duplicate blockchain sample ID: {BlockchainSampleId}",
                 exception.BlockchainSampleId);
 
+            await WriteConflictAsync(context, exception);
+        }
+        catch (DuplicateWalletAddressException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Duplicate wallet address: {WalletAddress}",
+                exception.WalletAddress);
+
+            await WriteConflictAsync(context, exception);
+        }
+        catch (ArgumentException exception)
+        {
+            logger.LogWarning(exception, "Invalid request argument.");
+
             var problemDetails = new ProblemDetails
             {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Duplicate blockchain sample ID",
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid request",
                 Detail = exception.Message,
                 Instance = context.Request.Path
             };
@@ -36,7 +51,7 @@ public class ExceptionHandlingMiddleware(
             await WriteProblemDetailsAsync(
                 context,
                 problemDetails,
-                StatusCodes.Status409Conflict);
+                StatusCodes.Status400BadRequest);
         }
         catch (Exception exception)
         {
@@ -57,6 +72,24 @@ public class ExceptionHandlingMiddleware(
                 problemDetails,
                 StatusCodes.Status500InternalServerError);
         }
+    }
+
+    private static Task WriteConflictAsync(
+        HttpContext context,
+        Exception exception)
+    {
+        var problemDetails = new ProblemDetails
+        {
+            Status = StatusCodes.Status409Conflict,
+            Title = "Conflict",
+            Detail = exception.Message,
+            Instance = context.Request.Path
+        };
+
+        return WriteProblemDetailsAsync(
+            context,
+            problemDetails,
+            StatusCodes.Status409Conflict);
     }
 
     private static async Task WriteProblemDetailsAsync(
