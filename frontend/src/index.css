@@ -1,38 +1,77 @@
+
 :root {
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #1e293b;
-  background: #f5f7fa;
+  color: #172b3a;
+  background: #f4f7f9;
+
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --color-primary: #176b59;
-  --color-primary-dark: #105344;
-  --color-primary-light: #e8f3ef;
+  /* Brand colors */
+  --color-primary: #287c83;
+  --color-primary-dark: #20656b;
+  --color-primary-light: #e7f2f2;
 
-  --color-background: #f5f7fa;
+  --color-sidebar: #142b3b;
+  --color-sidebar-hover: #203d50;
+  --color-sidebar-text: #b7c7d2;
+  --color-sidebar-active: #ffffff;
+
+  /* Backgrounds */
+  --color-background: #f4f7f9;
   --color-surface: #ffffff;
+  --color-surface-secondary: #f8fafb;
 
-  --color-text: #1e293b;
-  --color-text-secondary: #64748b;
-  --color-border: #e2e8f0;
+  /* Text */
+  --color-text: #172b3a;
+  --color-text-secondary: #647783;
+  --color-text-muted: #91a0aa;
 
+  /* Borders and shadows */
+  --color-border: #e4eaee;
+  --color-border-strong: #d5dfe5;
+  --shadow-card: 0 2px 8px rgba(20, 43, 59, 0.04);
+  --shadow-dropdown: 0 8px 24px rgba(20, 43, 59, 0.12);
+
+  /* Status colors */
   --color-success: #16835d;
-  --color-warning: #c58b26;
-  --color-danger: #c24141;
+  --color-success-light: #e8f5ee;
 
+  --color-warning: #bd8125;
+  --color-warning-light: #fff5e5;
+
+  --color-danger: #c24141;
+  --color-danger-light: #fcecec;
+
+  --color-info: #3478a5;
+  --color-info-light: #eaf3f9;
+
+  /* Layout */
   --sidebar-width: 260px;
+  --topbar-height: 82px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: var(--color-background);
 }
 
 button,
@@ -58,6 +97,7 @@ a {
 h1,
 h2,
 h3,
+h4,
 p {
   margin-top: 0;
 }
@@ -65,4 +105,9 @@ p {
 ::selection {
   color: #ffffff;
   background: var(--color-primary);
+}
+
+:focus-visible {
+  outline: 3px solid rgba(40, 124, 131, 0.3);
+  outline-offset: 2px;
 }

@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local Hardhat deployments
+blockchain/ignition/deployments/
+
+# Temporary development scripts
+blockchain/scripts/assign-laborant.mjs

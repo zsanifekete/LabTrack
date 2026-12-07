@@ -73,3 +73,9 @@ Desktop.ini
 *.tmp
 *.bak
 *.swp
+
+# Local Hardhat deployments
+blockchain/ignition/deployments/
+
+# Temporary development scripts
+blockchain/scripts/assign-laborant.mjs

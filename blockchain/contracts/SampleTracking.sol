@@ -353,7 +353,6 @@ contract SampleTracking {
         );
     }
 
-
     // -------------------------
     // Sample archival
     // -------------------------
@@ -395,7 +394,6 @@ contract SampleTracking {
             block.timestamp
         );
     }
-
 
     // -------------------------
     // Sample transfer management
@@ -459,6 +457,26 @@ contract SampleTracking {
         );
     }
 
+    function getPendingTransfer(
+        uint256 sampleId
+    ) external view returns (
+        address from,
+        address to,
+        bool exists
+    ) {
+        if (!samples[sampleId].exists) {
+            revert SampleNotFound();
+        }
+
+        PendingTransfer memory transfer = pendingTransfers[sampleId];
+
+        return (
+            transfer.from,
+            transfer.to,
+            transfer.exists
+        );
+    }
+
     function acceptTransfer(
         uint256 sampleId
     ) external {
@@ -477,6 +495,15 @@ contract SampleTracking {
 
         if (transfer.to != msg.sender) {
             revert NotTransferRecipient();
+        }
+
+        Role recipientRole = userRoles[msg.sender];
+
+        if (
+            recipientRole != Role.Laborant &&
+            recipientRole != Role.Analyst
+        ) {
+            revert InvalidTransferRecipient();
         }
 
         address previousResponsible = transfer.from;

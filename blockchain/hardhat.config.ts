@@ -1,8 +1,14 @@
+
 import hardhatToolboxMochaEthersPlugin from "@nomicfoundation/hardhat-toolbox-mocha-ethers";
 import { configVariable, defineConfig } from "hardhat/config";
+import hardhatIgnition from "@nomicfoundation/hardhat-ignition";
 
 export default defineConfig({
-  plugins: [hardhatToolboxMochaEthersPlugin],
+  plugins: [
+  hardhatToolboxMochaEthersPlugin,
+  hardhatIgnition,
+],
+
   solidity: {
     profiles: {
       default: {
@@ -19,15 +25,25 @@ export default defineConfig({
       },
     },
   },
+
   networks: {
     hardhatMainnet: {
       type: "edr-simulated",
       chainType: "l1",
     },
+
     hardhatOp: {
       type: "edr-simulated",
       chainType: "op",
     },
+
+    localhost: {
+      type: "http",
+      chainType: "l1",
+      url: "http://127.0.0.1:8545",
+      accounts: "remote",
+    },
+
     sepolia: {
       type: "http",
       chainType: "l1",
