@@ -167,6 +167,10 @@ contract SampleTracking {
             revert InvalidAddress();
         }
 
+        if (uint8(newRole) > uint8(Role.Analyst)) {
+            revert InvalidRole();
+        }
+
         Role previousRole = userRoles[user];
 
         if (previousRole == newRole) {

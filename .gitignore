@@ -76,6 +76,7 @@ Desktop.ini
 
 # Local Hardhat deployments
 blockchain/ignition/deployments/
+blockchain/ignition/parameters.local.json
 
 # Temporary development scripts
 blockchain/scripts/assign-laborant.mjs
